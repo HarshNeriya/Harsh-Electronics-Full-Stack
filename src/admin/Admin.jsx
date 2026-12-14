@@ -1,0 +1,685 @@
+import { useState } from "react";
+import {
+  FiActivity,
+  FiBox,
+  FiShoppingBag,
+  FiTool,
+  FiUsers,
+} from "react-icons/fi";
+
+import { money } from "../data/catalog";
+import { searchProducts } from "../data/productSearch";
+import Media from "../components/Media";
+import { useStore } from "../context/StoreContext";
+import { useStoredState } from "../hooks/useStoredState";
+import { newReference } from "../services/demoApi";
+import PageTitle from "../components/PageTitle";
+import useAdminRecords from "./useAdminRecords";
+import { backendEnabled } from "../services/backend";
+import { productPhotoUrl, readProductPhoto } from "../services/productPhoto";
+
+const sections = [
+  "Overview",
+  "Products",
+  "Inventory",
+  "Categories",
+  "Brands",
+  "Orders",
+  "Repair requests",
+  "Banners",
+  "Coupons",
+  "Reviews",
+];
+const recordFields = {
+  Categories: [["name", "Category name", "text"]],
+  Brands: [["name", "Brand name", "text"]],
+  Banners: [
+    ["name", "Banner title", "text"],
+    ["detail", "Banner copy", "text"],
+  ],
+  Coupons: [
+    ["code", "Coupon code", "text"],
+    ["percent", "Discount percent", "number"],
+  ],
+  Reviews: [
+    ["name", "Customer name", "text"],
+    ["service", "Product or service", "text"],
+    ["rating", "Rating (1–5)", "number"],
+    ["detail", "Review", "text"],
+  ],
+};
+function Records({ section, rows, setRows, busy }) {
+  const [edit, setEdit] = useState(null);
+  const [error, setError] = useState("");
+  const fields = recordFields[section];
+  async function submit(e) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const entry = Object.fromEntries(
+      [...new FormData(form)].map(([key, value]) => [key, value.trim()]),
+    );
+    if (Object.values(entry).some((value) => !value)) {
+      setError("Complete every field.");
+      return;
+    }
+    if (section === "Coupons") {
+      entry.code = entry.code.toUpperCase();
+      if (rows.some((r) => r.code === entry.code && r !== edit)) {
+        setError("That coupon code already exists.");
+        return;
+      }
+    }
+    for (const [key, , type] of fields)
+      if (type === "number") entry[key] = Number(entry[key]);
+    const id = edit?.id || newReference("ROW").toLowerCase();
+    const saved = await setRows((old) =>
+      edit
+        ? old.map((row) => (row.id === id ? { ...row, ...entry, id } : row))
+        : [...old, { ...entry, id }],
+    );
+    if (saved !== false) {
+      setEdit(null);
+      setError("");
+      form.reset();
+    }
+  }
+  return (
+    <>
+      <h2>{section}</h2>
+      <form
+        key={edit?.id || edit?.code || "new"}
+        className="form-grid"
+        onSubmit={submit}
+      >
+        {fields.map(([key, label, type]) => (
+          <label key={key}>
+            {label}
+            <input
+              name={key}
+              type={type}
+              defaultValue={edit?.[key]}
+              required
+              min={type === "number" ? 1 : undefined}
+              max={key === "rating" ? 5 : key === "percent" ? 100 : undefined}
+            />
+          </label>
+        ))}
+        {error && (
+          <p role="alert" className="error full">
+            {error}
+          </p>
+        )}
+        <div className="actions full">
+          <button className="button primary" disabled={busy}>
+            {edit ? "Save changes" : "Add record"}
+          </button>
+          {edit && (
+            <button
+              type="button"
+              className="button outline"
+              onClick={() => setEdit(null)}
+            >
+              Cancel
+            </button>
+          )}
+        </div>
+      </form>
+      <ul className="records">
+        {rows.map((row) => (
+          <li key={row.id || row.code}>
+            <span>{fields.map(([key]) => row[key]).join(" · ")}</span>
+            <div>
+              <button className="text-button" onClick={() => setEdit(row)}>
+                Edit
+              </button>
+              <button
+                className="text-button"
+                onClick={() => {
+                  if (window.confirm("Delete this record?")) {
+                    setRows((old) => old.filter((x) => x !== row));
+                    if (edit === row) setEdit(null);
+                  }
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+function Products({
+  products,
+  setProducts,
+  inventory,
+  categoryRows,
+  brandRows,
+  busy,
+}) {
+  const [edit, setEdit] = useState(null);
+  const [creating, setCreating] = useState(false);
+  const [query, setQuery] = useState("");
+  const [lowStock, setLowStock] = useState(false);
+  const [error, setError] = useState("");
+  const visible = searchProducts(products, query).filter(
+    (product) => !lowStock || product.stock <= 3,
+  );
+  async function submit(e) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    const file = data.get("productPhoto");
+    data.delete("productPhoto");
+    const fields = Object.fromEntries(data);
+    if (!fields.name.trim() || !fields.part.trim() || !fields.model.trim()) {
+      setError("Enter a name, part number and compatible model.");
+      return;
+    }
+    const price = Number(fields.price);
+    const entry = {
+      featured: true,
+      fresh: true,
+      bestseller: false,
+      ...edit,
+      ...fields,
+      id: edit?.id || newReference("PART").toLowerCase(),
+      price,
+      original: Math.max(price, Number(fields.original) || price),
+      stock: Number(fields.stock),
+      size: Number(fields.size) || null,
+      image:
+        edit?.image ??
+        categoryRows.find((c) => c.id === fields.category)?.image ??
+        1,
+    };
+    if (file?.size) {
+      try {
+        entry.photoUpload = await readProductPhoto(file);
+      } catch (error) {
+        setError(error.message);
+        return;
+      }
+    }
+    const saved = await setProducts(
+      (old) =>
+        edit ? old.map((p) => (p.id === edit.id ? entry : p)) : [entry, ...old],
+      edit?.stock,
+    );
+    if (saved !== false) {
+      if (!edit) {
+        setQuery("");
+        setLowStock(false);
+      }
+      setEdit(null);
+      setCreating(false);
+      setError("");
+      form.reset();
+    }
+  }
+  return (
+    <>
+      <div className="section-title">
+        <h2>{inventory ? "Inventory" : "Products"}</h2>
+        {!inventory && (
+          <button
+            className="button primary"
+            disabled={busy}
+            onClick={() => {
+              setEdit(null);
+              setCreating(true);
+            }}
+          >
+            New product
+          </button>
+        )}
+      </div>
+      <div className="admin-toolbar">
+        <label>
+          Search catalog
+          <input
+            type="search"
+            placeholder="Product, brand, SKU or model"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={lowStock}
+            onChange={(e) => setLowStock(e.target.checked)}
+          />{" "}
+          3 or fewer in stock
+        </label>
+      </div>
+      {!inventory && (edit || creating) && (
+        <form
+          key={edit?.id || "new"}
+          className="form-grid admin-product-form"
+          onSubmit={submit}
+        >
+          <h3 className="full">{edit ? "Edit " + edit.name : "New product"}</h3>
+          {[
+            "name",
+            "model",
+            "part",
+            "type",
+            "size",
+            "price",
+            "original",
+            "stock",
+          ].map((key) => (
+            <label key={key}>
+              {
+                {
+                  name: "Product name",
+                  model: "Compatible model",
+                  part: "Part number",
+                  type: "TV type",
+                  size: "Screen inches",
+                  price: "Selling price (INR)",
+                  original: "Original price (INR)",
+                  stock: "Inventory",
+                }[key]
+              }
+              <input
+                name={key}
+                type={
+                  ["size", "price", "original", "stock"].includes(key)
+                    ? "number"
+                    : "text"
+                }
+                min="0"
+                required={!["type", "size", "original"].includes(key)}
+                defaultValue={edit?.[key] ?? (key === "stock" ? 0 : "")}
+              />
+            </label>
+          ))}
+          {backendEnabled && (
+            <label className="full">
+              Upload product photo
+              <input
+                name="productPhoto"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+              />
+              <small>
+                JPEG, PNG or WebP, up to 2 MB.{" "}
+                {edit?.photoVersion
+                  ? "Choose a file to replace the current photo."
+                  : "Optional."}
+              </small>
+            </label>
+          )}
+          <label className="full">
+            Product photo (HTTPS URL)
+            <input
+              name="imageUrl"
+              type="url"
+              pattern="https://.+"
+              defaultValue={edit?.imageUrl}
+            />
+          </label>
+          <label className="full">
+            Description
+            <textarea
+              name="description"
+              maxLength="500"
+              defaultValue={edit?.description}
+            />
+          </label>
+          <label>
+            Brand
+            <select name="brand" defaultValue={edit?.brand || "Universal"}>
+              {["Universal", ...new Set(brandRows.map((b) => b.name))].map(
+                (b) => (
+                  <option key={b}>{b}</option>
+                ),
+              )}
+            </select>
+          </label>
+          <label>
+            Category
+            <select name="category" defaultValue={edit?.category}>
+              {categoryRows.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {error && (
+            <p className="error full" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="actions full">
+            <button className="button primary" disabled={busy}>
+              {edit ? "Save product" : "Add product"}
+            </button>
+            <button
+              type="button"
+              className="button outline"
+              onClick={() => {
+                setEdit(null);
+                setCreating(false);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+      <p className="admin-result-count" role="status">
+        {visible.length} {visible.length === 1 ? "product" : "products"}
+      </p>
+      <ul className="records admin-records">
+        {visible.map((p) => (
+          <li key={p.id}>
+            <Media
+              tile={p.image}
+              src={productPhotoUrl(p.id, p.photoVersion) || p.imageUrl}
+            />
+            <span>
+              <strong>{p.name}</strong>
+              <small>
+                {p.part} · {money(p.price)}
+              </small>
+              <small className={p.stock ? "stock" : "stock out"}>
+                {p.stock} in stock
+              </small>
+            </span>
+            {inventory ? (
+              <label className="inventory">
+                Stock
+                <input
+                  aria-label={"Stock for " + p.name}
+                  type="number"
+                  min="0"
+                  step="1"
+                  key={p.stock}
+                  defaultValue={p.stock}
+                  disabled={busy}
+                  onBlur={(e) => {
+                    const stock = Number(e.target.value);
+                    if (
+                      e.target.value &&
+                      Number.isInteger(stock) &&
+                      stock >= 0 &&
+                      stock !== p.stock
+                    )
+                      setProducts((old) =>
+                        old.map((x) => (x.id === p.id ? { ...x, stock } : x)),
+                      );
+                    else e.target.value = p.stock;
+                  }}
+                />
+              </label>
+            ) : (
+              <div>
+                <button
+                  className="text-button"
+                  onClick={() => {
+                    setEdit(p);
+                    window.scrollTo({ top: 0 });
+                  }}
+                >
+                  Edit
+                </button>
+                <button
+                  className="text-button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      window.confirm("Delete " + p.name + " from the catalog?")
+                    ) {
+                      setProducts((old) => old.filter((x) => x.id !== p.id));
+                      if (edit?.id === p.id) setEdit(null);
+                    }
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+function StatusList({ kind, rows, setRows, busy }) {
+  const choices =
+    kind === "Orders"
+      ? [
+          backendEnabled ? "Order requested" : "Demo order placed",
+          "Confirmed",
+          "Shipped",
+          "Delivered",
+          "Cancelled",
+        ]
+      : [
+          backendEnabled ? "Repair requested" : "Demo request prepared",
+          "Contacted",
+          "Scheduled",
+          "Completed",
+          "Cancelled",
+        ];
+  return (
+    <>
+      <h2>{kind}</h2>
+      {rows.length ? (
+        <ul className="records">
+          {rows.map((row) => (
+            <li key={row.id}>
+              <span>
+                <strong>{row.id}</strong>
+                <small>
+                  {row.name} · {row.model || money(row.total)}
+                </small>
+                {backendEnabled && (
+                  <details>
+                    <summary>Request details</summary>
+                    <small>
+                      {row.email} · {row.phone}
+                    </small>
+                    <small>{row.address}</small>
+                    {row.preferredDate && (
+                      <small>
+                        {row.preferredDate} · {row.problem} · {row.details}
+                      </small>
+                    )}
+                    {row.items?.map((item) => (
+                      <small key={item.product.id}>
+                        {item.product.name} × {item.quantity}
+                      </small>
+                    ))}
+                    {row.payment && (
+                      <small>Payment preference: {row.payment}</small>
+                    )}
+                  </details>
+                )}
+              </span>
+              <label>
+                Status
+                <select
+                  aria-label={"Status for " + row.id}
+                  value={row.status}
+                  disabled={busy}
+                  onChange={(e) =>
+                    setRows((old) =>
+                      old.map((x) =>
+                        x.id === row.id ? { ...x, status: e.target.value } : x,
+                      ),
+                    )
+                  }
+                >
+                  {choices.map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              </label>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>No local demo records yet.</p>
+      )}
+    </>
+  );
+}
+function Overview({ orders, products, bookings }) {
+  const revenue = orders.filter((o) => o.status !== "Cancelled");
+  const total = revenue.reduce((sum, row) => sum + row.total, 0);
+  const counts = [
+    [FiActivity, "Order value", money(total)],
+    [FiShoppingBag, "Total orders", orders.length],
+    [FiBox, "Total products", products.length],
+    [FiUsers, "Total customers", new Set(orders.map((row) => row.email)).size],
+    [FiTool, "Repair bookings", bookings.length],
+  ];
+  const series = Array.from({ length: 7 }, (_, i) => {
+    const day = new Date();
+    day.setDate(day.getDate() - 6 + i);
+    const formatter = new Intl.DateTimeFormat("en-IN", {
+      day: "numeric",
+      month: "short",
+    });
+    return {
+      label: formatter.format(day),
+      value: revenue
+        .filter((o) => new Date(o.date).toDateString() === day.toDateString())
+        .reduce((sum, o) => sum + o.total, 0),
+    };
+  });
+  const max = Math.max(1, ...series.map((day) => day.value));
+  return (
+    <>
+      <div className="metrics">
+        {counts.map(([Icon, label, value]) => (
+          <article key={label}>
+            <Icon />
+            <span>{label}</span>
+            <strong>{value}</strong>
+          </article>
+        ))}
+      </div>
+      <h2>Order value over 7 days</h2>
+      <ul className="revenue">
+        {series.map((day) => (
+          <li key={day.label}>
+            <span>{day.label}</span>
+            <progress
+              max={max}
+              value={day.value}
+              aria-label={day.label + " order value"}
+            />
+            <strong>{money(day.value)}</strong>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+export default function Admin({ onExpired }) {
+  const [section, setSection] = useState("Overview");
+  const {
+    products,
+    setProducts,
+    orders,
+    setOrders,
+    bookings,
+    setBookings,
+    coupons,
+    setCoupons,
+    categoryRows,
+    setCategories,
+    brandRows,
+    setBrands,
+    banners,
+    setBanners,
+    busy,
+    error,
+    loading,
+  } = useAdminRecords(onExpired);
+  const [reviews, setReviews] = useStoredState("he-demo-reviews", []);
+  const resources = {
+    Categories: [categoryRows, setCategories],
+    Brands: [brandRows, setBrands],
+    Banners: [banners, setBanners],
+    Coupons: [coupons, setCoupons],
+    Reviews: [reviews, setReviews],
+  };
+  return (
+    <div className="wrap">
+      <PageTitle
+        title="Admin dashboard"
+        description={
+          backendEnabled
+            ? "Manage the storefront catalog, inventory, orders and repair requests."
+            : "Demo workspace. Changes and records are stored in this browser."
+        }
+      />
+      <div className="admin-layout">
+        <nav className="panel admin-nav" aria-label="Admin sections">
+          {sections
+            .filter((name) => !backendEnabled || name !== "Coupons")
+            .map((name) => (
+              <button
+                key={name}
+                aria-pressed={section === name}
+                onClick={() => setSection(name)}
+              >
+                {name}
+              </button>
+            ))}
+        </nav>
+        <section className="panel admin-main" aria-busy={loading || busy}>
+          {loading && <p role="status">Loading saved records…</p>}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          {section === "Overview" ? (
+            <Overview products={products} orders={orders} bookings={bookings} />
+          ) : ["Products", "Inventory"].includes(section) ? (
+            <Products
+              key={section}
+              products={products}
+              setProducts={setProducts}
+              inventory={section === "Inventory"}
+              categoryRows={categoryRows}
+              brandRows={brandRows}
+              busy={busy}
+            />
+          ) : section === "Orders" ? (
+            <StatusList
+              kind={section}
+              rows={orders}
+              setRows={setOrders}
+              busy={busy}
+            />
+          ) : section === "Repair requests" ? (
+            <StatusList
+              kind={section}
+              rows={bookings}
+              setRows={setBookings}
+              busy={busy}
+            />
+          ) : (
+            <Records
+              key={section}
+              section={section}
+              rows={resources[section][0]}
+              setRows={resources[section][1]}
+              busy={busy}
+            />
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

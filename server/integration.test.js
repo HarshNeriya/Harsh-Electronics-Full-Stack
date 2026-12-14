@@ -1,0 +1,411 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { test } from 'node:test';
+
+import { MongoClient } from 'mongodb';
+import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
+
+import { createApp, initialize } from './app.js';
+
+test(
+  'MongoDB-backed catalog, order and repair flows',
+  { timeout: 420000 },
+  async t => {
+    const temporary = process.env.MONGODB_TEST_URI
+      ? null
+      : await MongoMemoryReplSet.create({
+          binary: { version: '8.0.10' },
+          replSet: { count: 1 },
+        });
+    t.after(() => temporary?.stop());
+
+    const client = new MongoClient(
+      process.env.MONGODB_TEST_URI || temporary.getUri(),
+    );
+    t.after(() => client.close());
+    await client.connect();
+
+    const db = client.db('he_integration_' + randomUUID().replaceAll('-', ''));
+    const password = randomUUID();
+    const config = {
+      password,
+      secret: randomUUID() + randomUUID(),
+      secure: false,
+    };
+    await initialize(db);
+
+    async function listen() {
+      const server = createApp(db, config).listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      t.after(() => new Promise(resolve => server.close(resolve)));
+      return 'http://127.0.0.1:' + server.address().port + '/api';
+    }
+
+    let url = await listen();
+    let cookie = '';
+
+    async function call(
+      path,
+      { method = 'GET', body, admin = false, origin, customerCookie } = {},
+    ) {
+      const response = await fetch(url + path, {
+        method,
+        headers: {
+          ...(body ? { 'content-type': 'application/json' } : {}),
+          ...(admin || customerCookie
+            ? { cookie: admin ? cookie : customerCookie }
+            : {}),
+          ...(origin ? { origin } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const data = response.status === 204 ? null : await response.json();
+
+      return { status: response.status, data, headers: response.headers };
+    }
+
+    const initial = await call('/catalog');
+    const customer = {
+      name: 'Session Test',
+      email: 'SESSION@example.invalid',
+      password: 'example-customer-password',
+    };
+    const registration = await call('/customer/register', {
+      method: 'POST',
+      body: customer,
+    });
+    assert.equal(registration.status, 201);
+    assert.equal(registration.data.account.email, 'session@example.invalid');
+    assert.equal(registration.data.account.passwordHash, undefined);
+    assert.match(registration.headers.get('set-cookie'), /HttpOnly/);
+    assert.equal(
+      (
+        await call('/customer/register', {
+          method: 'POST',
+          body: customer,
+        })
+      ).status,
+      409,
+    );
+    assert.equal(
+      (
+        await call('/customer/session', {
+          method: 'POST',
+          body: { ...customer, password: 'incorrect' },
+        })
+      ).status,
+      401,
+    );
+
+    const customerRequest = (method, sessionCookie) =>
+      fetch(url + '/customer/session', {
+        method,
+        headers: { cookie: sessionCookie },
+      });
+    const initialCookie = registration.headers.get('set-cookie').split(';')[0];
+    assert.equal(
+      (await (await customerRequest('GET', initialCookie)).json()).account.id,
+      registration.data.account.id,
+    );
+
+    const storedCustomer = await db
+      .collection('customers')
+      .findOne({ email: 'session@example.invalid' });
+    assert.equal(storedCustomer.password, undefined);
+    assert.match(storedCustomer.passwordHash, /^[a-f0-9]{128}$/);
+    await db
+      .collection('customerSessions')
+      .updateOne(
+        { customerId: storedCustomer._id },
+        { $set: { expiresAt: new Date(0) } },
+      );
+    assert.equal(
+      (await (await customerRequest('GET', initialCookie)).json()).account,
+      null,
+    );
+
+    const customerLogin = await call('/customer/session', {
+      method: 'POST',
+      body: customer,
+    });
+    assert.equal(customerLogin.status, 200);
+    const loggedInCookie = customerLogin.headers.get('set-cookie').split(';')[0];
+    assert.equal(
+      (await customerRequest('DELETE', loggedInCookie)).status,
+      204,
+    );
+    assert.equal(
+      (await (await customerRequest('GET', loggedInCookie)).json()).account,
+      null,
+    );
+
+    assert.equal(initial.data.products.length, 32);
+    assert.equal((await call('/admin/records')).status, 401);
+    const signIn = await call('/session', {
+      method: 'POST',
+      body: { password },
+    });
+    cookie = signIn.headers.get('set-cookie').split(';')[0];
+    assert.equal(signIn.status, 200);
+    assert.match(signIn.headers.get('set-cookie'), /HttpOnly/);
+
+    assert.equal(
+      (
+        await call('/admin/catalog/banners/test-banner', {
+          method: 'PUT',
+          body: { name: 'Test banner', detail: 'Shop TV parts' },
+          admin: true,
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await call('/catalog')).data.banners[0].name, 'Test banner');
+    assert.ok(initial.data.categories.some(row => row.id === 'led-boards'));
+
+    const part = initial.data.products.find(item => item.id === 'remote');
+    const newProduct = {
+      ...part,
+      id: 'part-0123abcd',
+      name: 'New test remote',
+      part: 'TEST-RC-01',
+    };
+    const added = await call('/admin/products/' + newProduct.id, {
+      method: 'PUT',
+      body: newProduct,
+      admin: true,
+    });
+    assert.equal(added.status, 200);
+    assert.deepEqual(
+      (await call('/catalog')).data.products.find(
+        item => item.id === newProduct.id,
+      ),
+      newProduct,
+    );
+
+    const adjusted = { ...part, price: 450, original: 500, stock: 3 };
+    assert.equal(
+      (
+        await call('/admin/products/remote', {
+          method: 'PUT',
+          body: adjusted,
+          admin: true,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await call('/admin/products/remote', {
+          method: 'PUT',
+          body: adjusted,
+          origin: 'https://other.example',
+          admin: true,
+        })
+      ).status,
+      403,
+    );
+
+    const sample = {
+      requestId: randomUUID(),
+      name: 'Demo Customer',
+      phone: '0000000000',
+      email: 'example@example.invalid',
+      address: 'Example only',
+      payment: 'Cash on Delivery',
+      coupon: 'HARSH10',
+      items: [{ id: 'remote', quantity: 2 }],
+      total: 1,
+    };
+    const created = await call('/orders', { method: 'POST', body: sample });
+    assert.equal(created.status, 201);
+    assert.equal(created.data.total, 810);
+    assert.equal(created.data.email, undefined);
+    const retry = await call('/orders', { method: 'POST', body: sample });
+    assert.equal(retry.data.id, created.data.id);
+    assert.equal(await db.collection('orders').countDocuments(), 1);
+    assert.equal(
+      (
+        await call('/orders', {
+          method: 'POST',
+          body: {
+            ...sample,
+            requestId: randomUUID(),
+            items: [{ id: 'remote', quantity: 4 }],
+          },
+        })
+      ).status,
+      409,
+    );
+
+    const preferredDate = new Date(Date.now() + 3 * 86400000)
+      .toISOString()
+      .slice(0, 10);
+    const input = {
+      requestId: randomUUID(),
+      name: 'Demo Repair',
+      phone: '0000000000',
+      brand: 'LG',
+      model: '43LM5600',
+      type: 'LED',
+      size: '43 inches',
+      problem: 'No power',
+      address: 'Example only',
+      date: preferredDate,
+    };
+    const booking = await call('/repairs', { method: 'POST', body: input });
+    assert.equal(booking.status, 201);
+    assert.equal(booking.data.preferredDate, preferredDate);
+
+    const list = await call('/admin/records', { admin: true });
+    assert.equal(list.data.orders[0].address, 'Example only');
+    assert.equal(list.data.bookings[0].model, input.model);
+    assert.equal(
+      (
+        await call('/admin/repairs/' + booking.data.id, {
+          method: 'PATCH',
+          admin: true,
+          body: { status: 'Scheduled' },
+        })
+      ).status,
+      200,
+    );
+
+    const competing = await call('/orders', {
+      method: 'POST',
+      body: { ...sample, requestId: randomUUID() },
+    });
+    const statuses = await Promise.all(
+      [created, competing].map(order =>
+        call('/admin/orders/' + order.data.id, {
+          method: 'PATCH',
+          admin: true,
+          body: { status: 'Confirmed' },
+        }),
+      ),
+    );
+    assert.deepEqual(
+      statuses.map(result => result.status).sort(),
+      [200, 409],
+    );
+
+    const confirmed = statuses[0].status === 200 ? created : competing;
+    assert.equal(
+      (await call('/catalog')).data.products.find(
+        product => product.id === 'remote',
+      ).stock,
+      1,
+    );
+    assert.equal(
+      (await call('/admin/products/remote', { method: 'DELETE', admin: true }))
+        .status,
+      409,
+    );
+    assert.equal(
+      (
+        await call('/admin/orders/' + confirmed.data.id, {
+          method: 'PATCH',
+          admin: true,
+          body: { status: 'Cancelled' },
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (await call('/catalog')).data.products.find(
+        product => product.id === 'remote',
+      ).stock,
+      3,
+    );
+    assert.equal(
+      (await call('/admin/products/remote', { method: 'DELETE', admin: true }))
+        .status,
+      204,
+    );
+
+    await initialize(db);
+    url = await listen();
+    const records = await call('/admin/records', { admin: true });
+    assert.equal(records.data.bookings[0].status, 'Scheduled');
+    assert.equal(
+      records.data.orders.find(order => order.id === confirmed.data.id).status,
+      'Cancelled',
+    );
+    assert.equal(
+      (await call('/catalog')).data.products.some(
+        product => product.id === 'remote',
+      ),
+      false,
+    );
+
+    const tracked = await call('/orders/' + confirmed.data.id);
+    assert.deepEqual(Object.keys(tracked.data).sort(), ['date', 'id', 'status']);
+    assert.equal(tracked.data.status, 'Cancelled');
+
+    const firstCustomer = await call('/customer/session', {
+      method: 'POST',
+      body: customer,
+    });
+    const secondCustomer = await call('/customer/register', {
+      method: 'POST',
+      body: { ...customer, email: 'other@example.invalid' },
+    });
+    const firstCookie = firstCustomer.headers.get('set-cookie').split(';')[0];
+    const secondCookie = secondCustomer.headers.get('set-cookie').split(';')[0];
+    const history = '/customer/orders';
+    assert.equal((await call(history)).status, 401);
+
+    const checkout = {
+      ...sample,
+      email: customer.email,
+      items: [{ id: 'bn94-15331a', quantity: 1 }],
+    };
+    const firstInput = { ...checkout, requestId: randomUUID() };
+    const firstOrder = await call('/orders', {
+      method: 'POST',
+      body: firstInput,
+      customerCookie: firstCookie,
+    });
+    const secondOrder = await call('/orders', {
+      method: 'POST',
+      body: {
+        ...checkout,
+        requestId: randomUUID(),
+        customerId: registration.data.account.id,
+      },
+      customerCookie: secondCookie,
+    });
+    assert.equal(firstOrder.status, 201);
+    assert.equal(secondOrder.status, 201);
+    assert.equal(
+      (
+        await call('/orders', {
+          method: 'POST',
+          body: firstInput,
+          customerCookie: secondCookie,
+        })
+      ).status,
+      409,
+    );
+
+    const guestOrder = await call('/orders', {
+      method: 'POST',
+      body: { ...checkout, requestId: randomUUID() },
+    });
+    assert.equal(guestOrder.status, 201);
+    const firstHistory = await call(history, { customerCookie: firstCookie });
+    const secondHistory = await call(history, { customerCookie: secondCookie });
+    assert.deepEqual(
+      firstHistory.data.orders.map(order => order.id),
+      [firstOrder.data.id],
+    );
+    assert.deepEqual(
+      secondHistory.data.orders.map(order => order.id),
+      [secondOrder.data.id],
+    );
+    assert.equal(firstHistory.data.orders[0].email, undefined);
+    assert.equal(firstHistory.data.orders[0].address, undefined);
+
+    await db.dropDatabase();
+  },
+);
