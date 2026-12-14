@@ -144,6 +144,28 @@ body,:root[data-theme="dark"] body {color:var(--page-text)}
 .top,:root[data-theme="dark"] .top,.footer,:root[data-theme="dark"] .footer {background:#202622}
 .logo-icon {color:var(--orange);border-color:#575f55}
 .nav-links a.current,.nav-links a:hover {color:var(--link)}
+@media(max-width:850px) {
+  .nav-links {
+    background: var(--white);
+    color: var(--page-text);
+    border-radius: 0 0 12px 12px;
+    box-shadow: var(--edge-shadow);
+    gap: 2px;
+  }
+  .nav-links.open {align-items: stretch}
+  .nav-links > a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 6px 10px;
+    border-radius: 8px;
+  }
+  .nav-links > a:is(.current,:hover,:focus-visible) {
+    background: var(--tint);
+    color: var(--link);
+  }
+  .nav-links > .category-toggle {padding-inline: 10px}
+}
 .header-actions b {background:var(--orange);color:#292218}
 .site-search button {background:var(--orange);color:#2c241b;min-width:48px}
 .site-search button:focus-visible {background:#805121;color:white}
