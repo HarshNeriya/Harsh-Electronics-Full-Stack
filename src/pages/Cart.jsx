@@ -8,7 +8,7 @@ import { backendEnabled } from "../services/backend";
 import { orderMessage } from "../services/demoApi";
 import Media from "../components/Media";
 import PageTitle from "../components/PageTitle";
-export function CartItems() {
+function CartItems() {
   const { items, change } = useStore();
   return (
     <ul className="cart-lines">
@@ -19,7 +19,9 @@ export function CartItems() {
             src={productPhotoUrl(p.id, p.photoVersion) || p.imageUrl}
           />
           <div>
-            <Link to={"/product/" + p.id + "/"}>{p.name}</Link>
+            <Link className="cart-product-link" to={"/product/" + p.id + "/"}>
+              {p.name}
+            </Link>
             <p>{money(p.price)} each</p>
           </div>
           <div className="quantity">
@@ -29,7 +31,7 @@ export function CartItems() {
             >
               <FiMinus />
             </button>
-            <span>{quantity}</span>
+            <output aria-label="Quantity">{quantity}</output>
             <button
               disabled={quantity >= p.stock}
               aria-label={"Increase " + p.name}
@@ -76,19 +78,22 @@ export function Summary({ children }) {
     </section>
   );
 }
-export function EmptyCart({ close }) {
+export function EmptyCart() {
   return (
     <div className="empty">
       <FiShoppingBag />
       <h2>Your cart is empty</h2>
-      <Link className="button primary" to="/shop/" onClick={close}>
+      <Link className="button primary" to="/shop/">
         Browse products
       </Link>
     </div>
   );
 }
 export default function Cart() {
-  const { items, total, coupons, coupon, setCoupon, notify } = useStore();
+  const {
+    items, count, total, coupons, coupon, setCoupon, notify,
+    catalogLoading, catalogError, refreshCatalog,
+  } = useStore();
   function apply(e) {
     e.preventDefault();
     const code = String(new FormData(e.currentTarget).get("coupon"))
@@ -100,11 +105,24 @@ export default function Cart() {
     } else notify("That coupon code is unavailable.");
   }
   return (
-    <div className="wrap">
+    <div className="wrap cart-page">
       <PageTitle title="Shopping cart" />
-      {items.length ? (
-        <div className="two-column">
-          <CartItems />
+      {catalogLoading && !items.length ? (
+        <p role="status">Loading your cart…</p>
+      ) : catalogError && !items.length ? (
+        <div className="empty">
+          <p role="alert">We couldn’t load your cart. Please try again.</p>
+          <button className="button primary" onClick={refreshCatalog}>Retry</button>
+        </div>
+      ) : items.length ? (
+        <div className="cart-layout">
+          <section className="panel cart-products" aria-label="Cart items">
+            <div className="cart-products-heading">
+              <h2>{count} {count === 1 ? "item" : "items"}</h2>
+              <Link className="text-button" to="/shop/">Continue shopping</Link>
+            </div>
+            <CartItems />
+          </section>
           <Summary>
             <form className="coupon" onSubmit={apply}>
               <label>

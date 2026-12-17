@@ -35,7 +35,6 @@ export default function Header() {
     categoryRows,
     wishlist,
     count,
-    setCartOpen,
     catalogLoading,
     catalogError,
   } = useStore();
@@ -222,14 +221,14 @@ export default function Header() {
             <span>Wishlist</span>
             <b>{wishlist.length}</b>
           </Link>
-          <button
-            onClick={() => setCartOpen(true)}
-            aria-label={"Open cart, " + count + " items"}
+          <Link
+            to="/cart/"
+            aria-label={"Cart, " + count + " items"}
           >
             <FiShoppingBag />
             <span>Cart</span>
             <b key={count}>{count}</b>
-          </button>
+          </Link>
         </div>
       </div>
       <Navbar />

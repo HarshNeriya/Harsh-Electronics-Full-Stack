@@ -1,22 +1,27 @@
 import { useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useStoredState } from "../hooks/useStoredState";
 import { useStore } from "../context/StoreContext";
 import PageTitle from "../components/PageTitle";
 import { backendEnabled } from "../services/backend";
 
 export default function Login({ register = false }) {
+  const [params] = useSearchParams();
+  const next = params.get("next") === "orders";
+  const destination = next ? "/orders/" : "/account/";
+  const query = next ? "?next=orders" : "";
   return backendEnabled ? (
-    <CustomerLogin register={register} />
+    <CustomerLogin key={String(register)} register={register} destination={destination} query={query} />
   ) : (
-    <DemoLogin register={register} />
+    <DemoLogin key={String(register)} register={register} destination={destination} query={query} />
   );
 }
 
-function CustomerLogin({ register }) {
+function CustomerLogin({ register, destination, query }) {
+  const [showPassword, setShowPassword] = useState(false);
   const { account, customerSession } = useStore();
   const { loading, error, update } = customerSession;
-  if (account) return <Navigate to="/account/" replace />;
+  if (account) return <Navigate to={destination} replace />;
   function submit(event) {
     event.preventDefault();
     const fields = Object.fromEntries(new FormData(event.currentTarget));
@@ -27,7 +32,7 @@ function CustomerLogin({ register }) {
       <PageTitle
         title={register ? "Create a customer account" : "Customer sign-in"}
       />
-      <form className="panel narrow form-grid" onSubmit={submit}>
+      <form className="panel account-form form-grid" onSubmit={submit}>
         {register && (
           <label className="full">
             Name
@@ -49,7 +54,7 @@ function CustomerLogin({ register }) {
             Password
             <input
               name="password"
-              type="password"
+              type={showPassword ? "text" : "password"}
               required
               minLength={register ? 12 : undefined}
               maxLength={128}
@@ -57,6 +62,9 @@ function CustomerLogin({ register }) {
               aria-describedby={register ? "customer-password-hint" : undefined}
             />
           </label>
+          <button type="button" className="text-button" onClick={() => setShowPassword((visible) => !visible)}>
+            {showPassword ? "Hide password" : "Show password"}
+          </button>
           {register && (
             <small id="customer-password-hint">
               Use at least 12 characters.
@@ -71,7 +79,7 @@ function CustomerLogin({ register }) {
         <button className="button primary full" disabled={loading}>
           {loading ? "Please wait…" : register ? "Create account" : "Sign in"}
         </button>
-        <Link className="full" to={register ? "/login/" : "/register/"}>
+        <Link className="full text-button" to={(register ? "/login/" : "/register/") + query}>
           {register
             ? "Already have an account? Sign in"
             : "Create a customer account"}
@@ -81,7 +89,7 @@ function CustomerLogin({ register }) {
   );
 }
 
-function DemoLogin({ register }) {
+function DemoLogin({ register, destination, query }) {
   const [profiles, setProfiles] = useStoredState("he-demo-profiles", []);
   const [error, setError] = useState("");
   const { setAccount } = useStore();
@@ -111,7 +119,7 @@ function DemoLogin({ register }) {
       }
       setAccount(existing);
     }
-    navigate("/account/");
+    navigate(destination, { replace: true });
   }
   return (
     <div className="wrap">
@@ -119,7 +127,7 @@ function DemoLogin({ register }) {
         title={register ? "Create an account" : "My account login"}
         description="Browser-only profile demo. Use example details. No password or real authentication is required."
       />
-      <form className="panel narrow form-grid" onSubmit={submit}>
+      <form className="panel account-form form-grid" onSubmit={submit}>
         {register && (
           <label className="full">
             Name
@@ -138,7 +146,7 @@ function DemoLogin({ register }) {
         <button className="button primary full">
           {register ? "Create demo profile" : "Open demo profile"}
         </button>
-        <Link className="full" to={register ? "/login/" : "/register/"}>
+        <Link className="full text-button" to={(register ? "/login/" : "/register/") + query}>
           {register ? "Already have a demo profile?" : "Create a demo profile"}
         </Link>
       </form>

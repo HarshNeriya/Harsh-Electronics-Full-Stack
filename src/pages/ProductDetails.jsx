@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { FiMaximize2, FiStar } from "react-icons/fi";
+import { FiChevronLeft, FiChevronRight, FiStar } from "react-icons/fi";
 
 import { useStore } from "../context/StoreContext";
 import { categoryName } from "../data/catalog";
@@ -13,33 +13,72 @@ import ProductActions from "../components/ProductActions";
 import { NotFound } from "./Support";
 function Detail({ product: p }) {
   const { products } = useStore();
-  const [image, setImage] = useState(p.image);
-  const [zoom, setZoom] = useState(false);
+  const [slide, setSlide] = useState(0);
+  const [zoomed, setZoomed] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const slideCount = p.image === 4 ? 1 : 2;
+  const image = slide === 0 ? p.image : 4;
+  const photo = productPhotoUrl(p.id, p.photoVersion) || p.imageUrl;
+
+  useEffect(() => {
+    if (
+      hovered || focused || zoomed || slideCount < 2 ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) return;
+    const timer = window.setTimeout(() => {
+      setSlide((current) => (current + 1) % slideCount);
+    }, 4500);
+    return () => window.clearTimeout(timer);
+  }, [hovered, focused, zoomed, slide, slideCount]);
+
+  function selectSlide(index) {
+    setSlide((index + slideCount) % slideCount);
+    setZoomed(false);
+  }
   return (
     <div className="wrap">
       <PageTitle title={p.name} />
       <div className="detail">
-        <div>
+        <section
+          className="product-gallery"
+          aria-label="Product image gallery"
+          onMouseEnter={() => setHovered(true)}
+          onMouseLeave={() => setHovered(false)}
+          onFocus={() => setFocused(true)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+          }}
+        >
           <button
-            className={"zoom " + (zoom ? "is-zoomed" : "")}
-            onClick={() => setZoom((current) => !current)}
-            aria-label={zoom ? "Zoom out" : "Zoom in"}
+            type="button"
+            className={zoomed ? "zoom is-zoomed" : "zoom"}
+            aria-label={zoomed ? "Zoom out of product image" : "Zoom in on product image"}
+            onClick={() => setZoomed((current) => !current)}
           >
             <Media
+              key={slide}
               tile={image}
-              src={
-                image === p.image
-                  ? productPhotoUrl(p.id, p.photoVersion) || p.imageUrl
-                  : undefined
-              }
-              alt={p.name}
+              src={slide === 0 ? photo : undefined}
+              alt={slide === 0 ? p.name : "TV reference illustration"}
+              eager
             />
-            <FiMaximize2 />
           </button>
+          {slideCount > 1 && (
+            <div className="gallery-controls">
+              <button className="icon-button" aria-label="Previous image" onClick={() => selectSlide(slide - 1)}>
+                <FiChevronLeft />
+              </button>
+              <span>{slide + 1} / {slideCount}</span>
+              <button className="icon-button" aria-label="Next image" onClick={() => selectSlide(slide + 1)}>
+                <FiChevronRight />
+              </button>
+            </div>
+          )}
           <div className="thumbnails">
             {[p.image, 4]
               .filter((x, i, a) => a.indexOf(x) === i)
-              .map((tile) => (
+              .map((tile, index) => (
                 <button
                   key={tile}
                   aria-label={
@@ -48,27 +87,23 @@ function Detail({ product: p }) {
                       : "Show TV reference illustration"
                   }
                   aria-pressed={image === tile}
-                  onClick={() => {
-                    setImage(tile);
-                    setZoom(false);
-                  }}
+                  onClick={() => selectSlide(index)}
                 >
                   <Media
                     tile={tile}
                     src={
                       tile === p.image
-                        ? productPhotoUrl(p.id, p.photoVersion) || p.imageUrl
+                        ? photo
                         : undefined
                     }
                   />
                 </button>
               ))}
           </div>
-          {(!(productPhotoUrl(p.id, p.photoVersion) || p.imageUrl) ||
-            image !== p.image) && (
+          {(!photo || slide !== 0) && (
             <small>Illustrative product photography</small>
           )}
-        </div>
+        </section>
         <div className="detail-copy">
           <span className="eyebrow">{categoryName(p.category)}</span>
           <h2>{p.name}</h2>

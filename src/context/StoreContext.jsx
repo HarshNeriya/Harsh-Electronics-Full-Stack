@@ -51,7 +51,6 @@ export function StoreProvider({ children }) {
   ]);
   const coupons = backendEnabled ? remote.catalog.coupons : demoCoupons;
   const [coupon, setCoupon] = useStoredState("he-active-coupon", "");
-  const [cartOpen, setCartOpen] = useState(false);
   const [quick, setQuick] = useState(null);
   const [toast, setToast] = useState("");
   const timer = useRef(null);
@@ -95,7 +94,7 @@ export function StoreProvider({ children }) {
       return next;
     });
   }
-  function add(product, quantity = 1, { open = true } = {}) {
+  function add(product, quantity = 1) {
     if (!product.stock) return;
     const remaining = Math.max(
       0,
@@ -107,10 +106,6 @@ export function StoreProvider({ children }) {
         ? product.name + " added to cart."
         : "All available units are already in your cart.",
     );
-    if (open) {
-      setQuick(null);
-      setCartOpen(true);
-    }
   }
   function toggleWish(id) {
     setWishlist((current) =>
@@ -150,8 +145,6 @@ export function StoreProvider({ children }) {
         account,
         setAccount,
         customerSession,
-        cartOpen,
-        setCartOpen,
         quick,
         setQuick,
         toast,

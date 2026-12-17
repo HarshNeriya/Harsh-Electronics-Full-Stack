@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { FiArrowRight, FiLogOut, FiPackage, FiSearch, FiUser } from "react-icons/fi";
 import { useStore } from "../context/StoreContext";
 import { money } from "../data/catalog";
 import { whatsapp } from "../data/business";
@@ -45,20 +46,20 @@ function CustomerOrders() {
       </div>
     );
   if (!orders) return <p role="status">Loading order history…</p>;
-  if (!orders.length) return <p>No orders placed while signed in yet.</p>;
+  if (!orders.length) return <AccountEmptyOrders />;
   return (
     <ul className="records customer-orders" aria-label="Your orders">
       {orders.map((order) => (
         <li key={order.id}>
-          <div>
+          <div className="account-order-detail">
             <Link
               className="text-button"
               to={"/track-order/?id=" + encodeURIComponent(order.id)}
             >
-              {order.id}
+              Order {order.id}
             </Link>
             <p>
-              {orderDate.format(new Date(order.date))} · {order.status}
+              {orderDate.format(new Date(order.date))} <span className="account-status">{order.status}</span>
             </p>
             <ul>
               {order.items.map(({ product, quantity }) => (
@@ -75,86 +76,110 @@ function CustomerOrders() {
   );
 }
 
+function AccountEmptyOrders() {
+  return (
+    <div className="account-empty">
+      <FiPackage aria-hidden="true" />
+      <h3>No orders yet</h3>
+      <p>Orders you place while signed in will appear here.</p>
+      <Link className="button outline" to="/shop/">Browse products</Link>
+    </div>
+  );
+}
+
 export function Account({ history = false }) {
   const { account, setAccount, orders, customerSession } = useStore();
-  const historyOrders = account
+  const historyOrders = account && !backendEnabled
     ? orders.filter((order) => order.email === account.email)
     : [];
   const signOut = () =>
     backendEnabled ? customerSession.update("logout") : setAccount(null);
+  const destination = history ? "?next=orders" : "";
+
   return (
-    <div className="wrap">
-      <PageTitle
-        title={history ? "Order history" : "My account"}
-        description={
-          backendEnabled ? undefined : "Demo account stored in this browser."
-        }
-      />
-      <div className="panel narrow">
-        {backendEnabled && customerSession.error && (
-          <p role="alert" className="error">
-            {customerSession.error}
-          </p>
-        )}
-        {account ? (
-          <>
+    <div className="wrap account-page">
+      <PageTitle title={history ? "Order history" : "My account"} />
+      {backendEnabled && customerSession.error && (
+        <p role="alert" className="error">{customerSession.error}</p>
+      )}
+      {account ? (
+        <div className="account-layout">
+          <aside className="panel account-profile" aria-label="Customer profile">
+            <span className="account-icon" aria-hidden="true"><FiUser /></span>
             <h2>{account.name}</h2>
             <p>{account.email}</p>
-            {history &&
-              (backendEnabled ? (
+            {!backendEnabled && <small>Demo profile</small>}
+            <nav aria-label="Account navigation">
+              <Link to="/account/" aria-current={!history ? "page" : undefined}>
+                <FiUser /> Overview
+              </Link>
+              <Link to="/orders/" aria-current={history ? "page" : undefined}>
+                <FiPackage /> Order history
+              </Link>
+              <button type="button" onClick={signOut} disabled={customerSession.loading}>
+                <FiLogOut /> {customerSession.loading ? "Signing out…" : "Sign out"}
+              </button>
+            </nav>
+          </aside>
+          <section className="panel account-content">
+            <h2>{history ? "Your orders" : "Account overview"}</h2>
+            {history ? (
+              backendEnabled ? (
                 <CustomerOrders key={account.id} />
               ) : historyOrders.length ? (
-                <ul className="records">
+                <ul className="records customer-orders" aria-label="Your demo orders">
                   {historyOrders.map((order) => (
                     <li key={order.id}>
-                      <Link to={"/track-order/?id=" + order.id}>
-                        {order.id}
+                      <Link to={"/track-order/?id=" + encodeURIComponent(order.id)}>
+                        Order {order.id}
                       </Link>
-                      <span>{money(order.total)}</span>
+                      <strong>{money(order.total)}</strong>
                     </li>
                   ))}
                 </ul>
-              ) : (
-                <p>No demo orders for this email yet.</p>
-              ))}
-            <div className="actions">
-              {!history && (
-                <Link className="button primary" to="/orders/">
-                  Order history
+              ) : <AccountEmptyOrders />
+            ) : (
+              <div className="account-shortcuts">
+                <Link to="/orders/">
+                  <FiPackage /> <span><strong>Order history</strong><small>View orders and their status</small></span> <FiArrowRight />
                 </Link>
-              )}
-              {backendEnabled && (
-                <Link className="button outline" to="/track-order/">
-                  Track an order by reference
+                <Link to="/track-order/">
+                  <FiSearch /> <span><strong>Track an order</strong><small>Look up an order by reference</small></span> <FiArrowRight />
                 </Link>
-              )}
-              <button
-                className="button outline"
-                onClick={signOut}
-                disabled={customerSession.loading}
-              >
-                Sign out
-              </button>
-            </div>
-          </>
-        ) : backendEnabled && customerSession.loading ? (
-          <p role="status">Checking your session…</p>
-        ) : (
-          <div className="actions">
-            <Link className="button primary" to="/login/">
-              {backendEnabled ? "Sign in" : "Open a demo profile"}
-            </Link>
-            {backendEnabled && (
-              <Link className="button outline" to="/register/">
-                Create an account
-              </Link>
+              </div>
             )}
-          </div>
-        )}
-      </div>
+          </section>
+        </div>
+      ) : (
+        <section className="panel account-guest">
+          <span className="account-icon" aria-hidden="true"><FiUser /></span>
+          {backendEnabled && customerSession.loading ? (
+            <p role="status">Checking your session…</p>
+          ) : (
+            <>
+              <h2>{backendEnabled ? "Welcome to Harsh Electronics" : "Your demo profile"}</h2>
+              <p>{backendEnabled
+                ? "Sign in to view your orders and check their status."
+                : "Open a profile to try the account and order history on this device."}</p>
+              <div className="actions">
+                <Link className="button primary" to={"/login/" + destination}>
+                  {backendEnabled ? "Sign in" : "Open demo profile"}
+                </Link>
+                <Link className="button outline" to={"/register/" + destination}>
+                  {backendEnabled ? "Create account" : "Create demo profile"}
+                </Link>
+              </div>
+              <Link className="text-button" to="/track-order/">
+                <FiSearch /> Track an order by reference
+              </Link>
+            </>
+          )}
+        </section>
+      )}
     </div>
   );
 }
+
 export function TrackOrder() {
   const [params, setParams] = useSearchParams();
   const [input, setInput] = useState(params.get("id") || "");

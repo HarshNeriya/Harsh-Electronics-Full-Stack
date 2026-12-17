@@ -5,8 +5,6 @@ import { FaWhatsapp } from "react-icons/fa";
 
 import { useStore } from "../context/StoreContext";
 import { whatsapp } from "../data/business";
-import { money } from "../data/catalog";
-import { CartItems, EmptyCart } from "../pages/Cart";
 import Media from "./Media";
 import ProductActions from "./ProductActions";
 import { Price } from "./ProductCard";
@@ -21,60 +19,11 @@ function useDialog(open) {
   return ref;
 }
 export default function StoreOverlays() {
-  const { cartOpen, setCartOpen, quick, setQuick, toast, count, total } =
+  const { quick, setQuick, toast, count } =
     useStore();
-  const cart = useDialog(cartOpen);
   const modal = useDialog(!!quick);
   return (
     <>
-      <dialog
-        ref={cart}
-        className="drawer"
-        aria-labelledby="drawer-title"
-        onClose={() => setCartOpen(false)}
-        onClick={(e) => {
-          if (e.currentTarget === e.target) setCartOpen(false);
-        }}
-      >
-        <section>
-          <div className="dialog-heading">
-            <h2 id="drawer-title">Your cart</h2>
-            <button
-              className="icon-button"
-              aria-label="Close cart"
-              onClick={() => setCartOpen(false)}
-            >
-              <FiX />
-            </button>
-          </div>
-          {count ? (
-            <>
-              <CartItems />
-              <p className="subtotal">
-                Estimated total <strong>{money(total)}</strong>
-              </p>
-              <div className="actions drawer-checkout">
-                <Link
-                  className="button outline"
-                  to="/cart/"
-                  onClick={() => setCartOpen(false)}
-                >
-                  View cart
-                </Link>
-                <Link
-                  className="button primary"
-                  to="/checkout/"
-                  onClick={() => setCartOpen(false)}
-                >
-                  Checkout
-                </Link>
-              </div>
-            </>
-          ) : (
-            <EmptyCart close={() => setCartOpen(false)} />
-          )}
-        </section>
-      </dialog>
       <dialog
         ref={modal}
         className="dialog panel"
@@ -155,10 +104,10 @@ export default function StoreOverlays() {
           <FiHeart />
           Wishlist
         </Link>
-        <button onClick={() => setCartOpen(true)}>
+        <Link to="/cart/">
           <FiShoppingBag />
           Cart ({count})
-        </button>
+        </Link>
       </nav>
       <div className={toast ? "toast visible" : "toast"} role="status">
         {toast}

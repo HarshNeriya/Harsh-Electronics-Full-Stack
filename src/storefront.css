@@ -112,6 +112,41 @@ body {font-variant-numeric:tabular-nums}
 .home .benefits article>span,:root[data-theme="dark"] .home .benefits article>span {background:var(--tint);color:var(--link)}
 .home .benefits {margin-top:20px}
 .product-card .product-actions .button {min-height:42px}
+@media (min-width: 961px) {
+  .shop-products:not(.list-view) {grid-template-columns: repeat(4, minmax(0, 1fr))}
+}
+.card-quantity {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(28px,1fr) auto minmax(28px,1fr);
+  align-items: center;
+  min-height: 42px;
+  border-radius: 14px;
+  background: #00852d;
+  color: #fff;
+  text-align: center;
+  font-weight: 700;
+}
+.card-quantity output {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: .82rem;
+  white-space: nowrap;
+}
+@media (max-width: 380px) {
+  .card-quantity output svg {display: none}
+}
+.card-quantity button {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  min-height: 40px;
+  border-radius: 9px;
+  color: inherit;
+}
+.card-quantity button:hover:not(:disabled) {background: #0002}
 .sale {background:#ffdc96;color:#533400}
 :root[data-theme="dark"] .stock {color:#8ce1bd}
 :root[data-theme="dark"] .stock.out,:root[data-theme="dark"] .error {color:#ffadab}
@@ -119,9 +154,73 @@ body {font-variant-numeric:tabular-nums}
 .catalog-filters label {margin-block:8px}
 .mobile-filter-toggle {display:none}
 .product-photo {display:block;width:100%;height:100%;position:absolute;inset:0;object-fit:contain;background:#f5f5ef}
-.zoom.is-zoomed .product-photo {transform:scale(1.45)}
+.product-gallery {
+  align-self: start;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+.product-gallery .zoom {cursor: zoom-in}
+.product-gallery .zoom.is-zoomed {cursor: zoom-out}
+.gallery-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding-block: 8px;
+}
+.gallery-controls span {min-width: 3ch; text-align: center}
 
 /* Cart and operations */
+.account-layout {display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: 18px; align-items: start}
+.account-profile, .account-content, .account-guest, .account-form {padding: clamp(16px, 3vw, 28px)}
+.account-profile p, .account-order-detail {overflow-wrap: anywhere}
+.account-guest, .account-form {max-width: 540px; margin-inline: auto}
+.account-form > .text-button {justify-self: center}
+.account-icon {display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 12px; border-radius: 14px; background: var(--tint); color: var(--link); font-size: 23px}
+.account-profile nav, .account-shortcuts {display: grid; gap: 6px; margin-top: 16px}
+.account-profile nav > *, .account-shortcuts > a {display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 9px 12px; border-radius: 10px; text-align: left}
+.account-profile nav > :is(:hover,[aria-current="page"]), .account-shortcuts > a:hover {background: var(--tint); color: var(--link)}
+.account-shortcuts > a {border: 1px solid var(--line)}
+.account-shortcuts span {flex: 1}
+.account-shortcuts small {display: block; color: var(--muted)}
+.account-guest > .text-button {display: inline-block; margin-top: 12px}
+.account-empty {display: grid; justify-items: start; gap: 8px; padding-block: 20px}
+.account-status {display: inline-block; padding: 2px 8px; border-radius: 12px; background: var(--tint); color: var(--link); font-size: .8rem}
+@media (max-width: 680px) {
+  .account-layout {grid-template-columns: minmax(0, 1fr)}
+}
+.cart-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 360px);
+  align-items: start;
+  gap: 18px;
+}
+.cart-products-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cart-page .cart-lines {margin-bottom: 0}
+.cart-page .cart-lines li {position: relative}
+.cart-product-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  cursor: pointer;
+}
+.cart-page .cart-lines li:hover {border-color: var(--link)}
+.cart-page .cart-lines li button {position: relative; z-index: 1}
+.cart-page .summary > .button {margin-top: 10px}
+.cart-page .quantity button {min-width: 40px; min-height: 40px}
+@media(max-width:760px) {
+  .cart-layout {grid-template-columns: minmax(0, 1fr)}
+}
 .drawer[open] {animation:cart-enter .23s ease-out}
 @keyframes cart-enter {from {transform:translateX(100%)}}
 .header-actions b {animation:cart-count .26s ease-out}

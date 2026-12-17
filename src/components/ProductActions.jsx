@@ -37,7 +37,7 @@ export default function ProductActions({ product: p, afterAction }) {
         className="button orange"
         disabled={!p.stock}
         onClick={() => {
-          add(p, qty, { open: false });
+          add(p, qty);
           afterAction?.();
           navigate("/checkout/");
         }}

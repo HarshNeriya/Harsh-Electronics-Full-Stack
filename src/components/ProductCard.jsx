@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { FiEye, FiHeart, FiShoppingBag, FiStar } from "react-icons/fi";
+import { FiEye, FiHeart, FiMinus, FiPlus, FiShoppingBag, FiStar } from "react-icons/fi";
 
 import { money } from "../data/catalog";
 import { useStore } from "../context/StoreContext";
@@ -14,8 +14,10 @@ export function Price({ product: p }) {
   );
 }
 export default function ProductCard({ product: p }) {
-  const { wishlist, toggleWish, setQuick, add } = useStore();
+  const { wishlist, toggleWish, setQuick, items, change, add } = useStore();
   const navigate = useNavigate();
+  const quantity =
+    items.find(({ product }) => product.id === p.id)?.quantity ?? 0;
   const wished = wishlist.includes(p.id);
   const off = Math.round(100 * (1 - p.price / p.original));
   return (
@@ -56,13 +58,40 @@ export default function ProductCard({ product: p }) {
           {p.stock ? "In stock" : "Out of stock"}
         </span>
         <div className="product-actions">
-          <button
-            className="button primary"
-            disabled={!p.stock}
-            onClick={() => add(p)}
-          >
-            <FiShoppingBag /> Add to cart
-          </button>
+          {quantity > 0 ? (
+            <div
+              className="card-quantity"
+              role="group"
+              aria-label={`Cart quantity for ${p.name}`}
+            >
+              <button
+                type="button"
+                aria-label={`Remove one ${p.name}`}
+                onClick={() => change(p, (old) => old - 1)}
+              >
+                <FiMinus />
+              </button>
+              <output aria-label="Quantity">
+                <FiShoppingBag aria-hidden="true" /> {quantity} in cart
+              </output>
+              <button
+                type="button"
+                aria-label={`Add one ${p.name}`}
+                disabled={quantity >= p.stock}
+                onClick={() => change(p, (old) => old + 1)}
+              >
+                <FiPlus />
+              </button>
+            </div>
+          ) : (
+            <button
+              className="button primary"
+              disabled={!p.stock}
+              onClick={() => add(p)}
+            >
+              Add to cart
+            </button>
+          )}
           <button
             className="icon-button"
             aria-label={"Quick view " + p.name}
@@ -75,7 +104,7 @@ export default function ProductCard({ product: p }) {
           className="text-button buy"
           disabled={!p.stock}
           onClick={() => {
-            add(p, 1, { open: false });
+            add(p);
             navigate("/checkout/");
           }}
         >
