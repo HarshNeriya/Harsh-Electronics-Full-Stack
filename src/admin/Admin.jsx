@@ -496,9 +496,14 @@ function StatusList({ kind, rows, setRows, busy }) {
                         {item.product.name} × {item.quantity}
                       </small>
                     ))}
-                    {row.payment && (
-                      <small>Payment preference: {row.payment}</small>
-                    )}
+                    {row.payment === "Razorpay" ? (
+                      <small>
+                        Razorpay · {row.gatewayPaymentId ? "Payment received" : "Awaiting payment"}
+                        {row.paymentTestMode && " · Test mode"}
+                        {row.refundedPaise > 0 && ` · Refunded ${money(row.refundedPaise / 100)}`}
+                        {row.gatewayPaymentId && ` · ${row.gatewayPaymentId}`}
+                      </small>
+                    ) : row.payment && <small>Payment preference: {row.payment}</small>}
                   </details>
                 )}
               </span>
@@ -507,7 +512,7 @@ function StatusList({ kind, rows, setRows, busy }) {
                 <select
                   aria-label={"Status for " + row.id}
                   value={row.status}
-                  disabled={busy}
+                  disabled={busy || row.status === "Awaiting payment"}
                   onChange={(e) =>
                     setRows((old) =>
                       old.map((x) =>
@@ -516,6 +521,7 @@ function StatusList({ kind, rows, setRows, busy }) {
                     )
                   }
                 >
+                  {row.status === "Awaiting payment" && <option>Awaiting payment</option>}
                   {choices.map((x) => (
                     <option key={x}>{x}</option>
                   ))}
@@ -531,7 +537,9 @@ function StatusList({ kind, rows, setRows, busy }) {
   );
 }
 function Overview({ orders, products, bookings }) {
-  const revenue = orders.filter((o) => o.status !== "Cancelled");
+  const revenue = orders.filter(
+    (o) => !o.paymentTestMode && !["Cancelled", "Awaiting payment"].includes(o.status),
+  );
   const total = revenue.reduce((sum, row) => sum + row.total, 0);
   const counts = [
     [FiActivity, "Order value", money(total)],

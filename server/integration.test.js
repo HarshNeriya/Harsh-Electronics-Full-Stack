@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { test } from 'node:test';
 
@@ -405,6 +405,89 @@ test(
     );
     assert.equal(firstHistory.data.orders[0].email, undefined);
     assert.equal(firstHistory.data.orders[0].address, undefined);
+
+    const onlineInput = { ...checkout, requestId: randomUUID(), payment: 'Razorpay' };
+    const submitOnline = () => call('/orders', {
+      method: 'POST', body: onlineInput, customerCookie: firstCookie,
+    });
+    assert.equal((await submitOnline()).status, 503);
+
+    let amount;
+    let paymentStatus = 'authorized';
+    let refundedPaise = 0;
+    let gatewayOrders = 0;
+    const keySecret = randomUUID();
+    const webhookSecret = randomUUID();
+    const sign = (secret, body) => createHmac('sha256', secret).update(body).digest('hex');
+    config.razorpay = {
+      keyId: 'rzp_test_placeholder',
+      keySecret,
+      webhookSecret,
+      fetcher: async (endpoint, options) => {
+        if (endpoint.endsWith('/orders')) {
+          const body = JSON.parse(options.body);
+          amount = body.amount;
+          assert.equal(body.currency, 'INR');
+          assert.equal(amount, 233900);
+          gatewayOrders += 1;
+          return Response.json({ id: 'order_RazorpayTest', amount, currency: 'INR' });
+        }
+        assert.match(endpoint, /\/payments\/pay_RazorpayTest$/);
+        return Response.json({
+          id: 'pay_RazorpayTest', order_id: 'order_RazorpayTest', amount,
+          currency: 'INR', status: paymentStatus, amount_refunded: refundedPaise,
+        });
+      },
+    };
+    url = await listen();
+    assert.deepEqual((await call('/payments/config')).data, { online: true, testMode: true });
+    const pending = await submitOnline();
+    assert.equal(pending.status, 201);
+    assert.equal(pending.data.status, 'Awaiting payment');
+    assert.equal(pending.data.checkout.amount, amount);
+    assert.deepEqual((await submitOnline()).data.checkout, pending.data.checkout);
+    assert.equal(gatewayOrders, 1);
+
+    const proof = {
+      requestId: onlineInput.requestId,
+      razorpay_order_id: 'order_RazorpayTest',
+      razorpay_payment_id: 'pay_RazorpayTest',
+      razorpay_signature: sign(keySecret, 'order_RazorpayTest|pay_RazorpayTest'),
+    };
+    const verify = (body, customerCookie = firstCookie) =>
+      call('/payments/razorpay/verify', { method: 'POST', body, customerCookie });
+    assert.equal((await verify(proof, secondCookie)).status, 404);
+    assert.equal((await verify({ ...proof, razorpay_signature: '0'.repeat(64) })).status, 400);
+    assert.equal((await verify(proof)).status, 202);
+
+    const webhook = (event, payload, secret = webhookSecret) => {
+      const body = JSON.stringify({ event, payload });
+      return fetch(url + '/payments/razorpay/webhook', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-razorpay-signature': sign(secret, body),
+        },
+        body,
+      });
+    };
+    const captured = { payment: { entity: { id: 'pay_RazorpayTest' } } };
+    paymentStatus = 'captured';
+    assert.equal((await webhook('payment.captured', captured, keySecret)).status, 400);
+    assert.equal((await webhook('payment.captured', captured)).status, 204);
+    assert.equal((await webhook('payment.captured', captured)).status, 204);
+    const paid = await verify(proof);
+    assert.equal(paid.data.paymentStatus, 'paid');
+    assert.equal(paid.data.status, 'Order requested');
+    assert.equal((await submitOnline()).data.checkout, undefined);
+    assert.equal((await call(history, { customerCookie: firstCookie })).data.orders
+      .find(order => order.id === pending.data.id).paymentStatus, 'paid');
+
+    paymentStatus = 'refunded';
+    refundedPaise = amount;
+    const refund = { refund: { entity: { payment_id: 'pay_RazorpayTest' } } };
+    assert.equal((await webhook('refund.processed', refund)).status, 204);
+    assert.equal((await submitOnline()).data.refundedAmount, 2339);
 
     await db.dropDatabase();
   },

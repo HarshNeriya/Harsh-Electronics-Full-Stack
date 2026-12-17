@@ -44,6 +44,11 @@ try {
     secure: SECURE_COOKIES === 'true',
     trustProxy: TRUST_PROXY === 'true',
     origin: APP_ORIGIN,
+    razorpay: {
+      keyId: process.env.RAZORPAY_KEY_ID,
+      keySecret: process.env.RAZORPAY_KEY_SECRET,
+      webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET,
+    },
   });
   const server = app.listen(Number(PORT), HOST, () =>
     console.log(`Harsh Electronics API listening at http://${HOST}:${PORT}`),

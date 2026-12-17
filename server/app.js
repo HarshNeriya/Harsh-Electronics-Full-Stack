@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -14,6 +14,7 @@ import {
   mountCustomerAuth,
 } from './customerAuth.js';
 import * as schemas from './schemas.js';
+import { createRazorpay, PaymentGatewayError } from './razorpay.js';
 
 const noId = { projection: { _id: 0 } };
 const coupons = [{ code: 'HARSH10', percent: 10 }];
@@ -26,6 +27,11 @@ const publicOrder = record => ({
   total: record.total,
   status: record.status,
   date: record.date,
+  ...(record.payment === 'Razorpay' && {
+    paymentStatus: record.gatewayPaymentId ? 'paid' : 'pending',
+    paymentTestMode: Boolean(record.paymentTestMode),
+    refundedAmount: (record.refundedPaise || 0) / 100,
+  }),
 });
 
 const publicRepair = record => ({
@@ -69,6 +75,7 @@ export async function initialize(db) {
     orders.createIndex({ requestId: 1 }, { unique: true }),
     orders.createIndex({ date: -1 }),
     orders.createIndex({ customerId: 1, date: -1 }),
+    orders.createIndex({ gatewayOrderId: 1 }, { unique: true, sparse: true }),
     bookings.createIndex({ id: 1 }, { unique: true }),
     bookings.createIndex({ requestId: 1 }, { unique: true }),
     bookings.createIndex({ date: -1 }),
@@ -148,6 +155,40 @@ export function createApp(db, config) {
   const bookings = db.collection('repairBookings');
   const catalogSettings = db.collection('catalogSettings');
   const auth = adminAuth(config);
+  const razorpay = createRazorpay(config.razorpay);
+
+  async function reconcilePayment(order, payment) {
+    if (
+      payment.order_id !== order.gatewayOrderId ||
+      payment.currency !== 'INR' ||
+      payment.amount !== order.total * 100 ||
+      !/^pay_[A-Za-z0-9]+$/.test(payment.id)
+    ) {
+      throw new HttpError(400, 'Payment does not match this order.');
+    }
+    if (!['captured', 'refunded'].includes(payment.status)) return order;
+
+    const updated = await orders.findOneAndUpdate(
+      {
+        id: order.id,
+        $or: [{ gatewayPaymentId: { $exists: false } }, { gatewayPaymentId: payment.id }],
+      },
+      [
+        {
+          $set: {
+            gatewayPaymentId: payment.id,
+            refundedPaise: { $max: [{ $ifNull: ['$refundedPaise', 0] }, payment.amount_refunded || 0] },
+            status: {
+              $cond: [{ $eq: ['$status', 'Awaiting payment'] }, 'Order requested', '$status'],
+            },
+          },
+        },
+      ],
+      { returnDocument: 'after' },
+    );
+    if (!updated) throw new HttpError(409, 'Another payment is already recorded for this order.');
+    return updated;
+  }
 
   if (config.trustProxy) app.set('trust proxy', 1);
   app.disable('x-powered-by');
@@ -178,6 +219,34 @@ export function createApp(db, config) {
     }
 
     next();
+  });
+
+  app.post('/api/payments/razorpay/webhook', express.raw({
+    type: 'application/json', limit: '128kb', inflate: false,
+  }), async (req, res) => {
+    if (!razorpay) throw new HttpError(503, 'Online payment is unavailable.');
+    if (!Buffer.isBuffer(req.body) || !razorpay.verifyWebhook(req.body, req.get('x-razorpay-signature'))) {
+      throw new HttpError(400, 'Invalid webhook signature.');
+    }
+
+    let event;
+    try {
+      event = JSON.parse(req.body.toString('utf8'));
+    } catch {
+      throw new HttpError(400, 'Invalid webhook JSON.');
+    }
+    if (event.event === 'payment.captured' || event.event === 'refund.processed') {
+      const paymentId = event.event === 'payment.captured'
+        ? event.payload?.payment?.entity?.id
+        : event.payload?.refund?.entity?.payment_id;
+      const id = z.string().regex(/^pay_[A-Za-z0-9]+$/).parse(paymentId);
+      const payment = await razorpay.fetchPayment(id);
+      if (payment.order_id) {
+        const record = await orders.findOne({ gatewayOrderId: payment.order_id });
+        if (record) await reconcilePayment(record, payment);
+      }
+    }
+    res.status(204).end();
   });
 
   const smallJson = express.json({ limit: '128kb' });
@@ -217,12 +286,21 @@ export function createApp(db, config) {
     res.json({ products: productRows, coupons, ...groups });
   });
 
+  app.get('/api/payments/config', (_req, res) => {
+    res.json({ online: Boolean(razorpay), testMode: razorpay?.testMode ?? false });
+  });
+
   app.post('/api/orders', submissions, async (req, res) => {
     const input = schemas.order.parse(req.body);
     const customer = await findSessionCustomer(db, req);
     const customerId = customer?._id;
+    const online = input.payment === 'Razorpay';
+    if (online && !razorpay) throw new HttpError(503, 'Online payment is unavailable.');
+    const checkoutHash = online
+      ? createHash('sha256').update(JSON.stringify(input)).digest('hex')
+      : null;
 
-    function reply(record, status) {
+    async function reply(record, status) {
       // Do not let a request ID reveal an order created in another session.
       if (String(record.customerId ?? '') !== String(customerId ?? '')) {
         throw new HttpError(
@@ -231,7 +309,40 @@ export function createApp(db, config) {
         );
       }
 
-      return res.status(status).json(publicOrder(record));
+      if (online !== (record.payment === 'Razorpay') || (online && record.checkoutHash !== checkoutHash)) {
+        throw new HttpError(409, 'Checkout details changed. Try again with the current cart.');
+      }
+      if (!online || record.gatewayPaymentId) return res.status(status).json(publicOrder(record));
+      if (record.paymentTestMode !== razorpay.testMode) {
+        throw new HttpError(409, 'The payment environment changed. Start checkout again.');
+      }
+
+      if (!record.gatewayOrderId) {
+        const amount = record.total * 100;
+        const gatewayOrder = await razorpay.createOrder(amount, record.id);
+        if (
+          !/^order_[A-Za-z0-9]+$/.test(gatewayOrder.id) ||
+          gatewayOrder.amount !== amount || gatewayOrder.currency !== 'INR'
+        ) {
+          throw new PaymentGatewayError('Razorpay could not create the payment. Try again shortly.');
+        }
+        await orders.updateOne(
+          { id: record.id, gatewayOrderId: { $exists: false } },
+          { $set: { gatewayOrderId: gatewayOrder.id } },
+        );
+        record = await orders.findOne({ id: record.id }, noId);
+      }
+      if (record.gatewayPaymentId) return res.status(status).json(publicOrder(record));
+
+      return res.status(status).json({
+        ...publicOrder(record),
+        checkout: {
+          key: razorpay.keyId,
+          orderId: record.gatewayOrderId,
+          amount: record.total * 100,
+          currency: 'INR',
+        },
+      });
     }
 
     const existing = await orders.findOne({ requestId: input.requestId }, noId);
@@ -277,6 +388,10 @@ export function createApp(db, config) {
     const discount = Math.round(
       (subtotal * (selectedCoupon?.percent || 0)) / 100,
     );
+    const total = subtotal - discount;
+    if (online && (!Number.isSafeInteger(total * 100) || total < 1)) {
+      throw new HttpError(400, 'This order total cannot be paid online.');
+    }
     const record = await insertOnce(orders, {
       ...input,
       ...(customerId ? { customerId } : {}),
@@ -284,12 +399,37 @@ export function createApp(db, config) {
       items,
       subtotal,
       discount,
-      total: subtotal - discount,
-      status: 'Order requested',
+      total,
+      status: online ? 'Awaiting payment' : 'Order requested',
+      ...(online && { checkoutHash, paymentTestMode: razorpay.testMode }),
       date: new Date().toISOString(),
     });
 
-    reply(record, 201);
+    return reply(record, 201);
+  });
+
+  app.post('/api/payments/razorpay/verify', submissions, async (req, res) => {
+    if (!razorpay) throw new HttpError(503, 'Online payment is unavailable.');
+    const data = z.object({
+      requestId: schemas.reference,
+      razorpay_order_id: z.string().regex(/^order_[A-Za-z0-9]+$/),
+      razorpay_payment_id: z.string().regex(/^pay_[A-Za-z0-9]+$/),
+      razorpay_signature: z.string().regex(/^[a-f0-9]{64}$/i),
+    }).parse(req.body);
+    const customer = await findSessionCustomer(db, req);
+    const order = await orders.findOne({ requestId: data.requestId, payment: 'Razorpay' });
+    if (!order || String(order.customerId ?? '') !== String(customer?._id ?? '')) {
+      throw new HttpError(404, 'Payment order was not found.');
+    }
+    if (
+      order.gatewayOrderId !== data.razorpay_order_id ||
+      !razorpay.verifyCheckout(order.gatewayOrderId, data.razorpay_payment_id, data.razorpay_signature)
+    ) {
+      throw new HttpError(400, 'Payment signature could not be verified.');
+    }
+    const payment = await razorpay.fetchPayment(data.razorpay_payment_id);
+    const record = await reconcilePayment(order, payment);
+    return res.status(record.gatewayPaymentId ? 200 : 202).json(publicOrder(record));
   });
 
   app.get('/api/customer/orders', async (req, res) => {
@@ -309,6 +449,10 @@ export function createApp(db, config) {
             total: 1,
             status: 1,
             date: 1,
+            payment: 1,
+            paymentTestMode: 1,
+            gatewayPaymentId: 1,
+            refundedPaise: 1,
           },
         },
       )
@@ -504,6 +648,18 @@ export function createApp(db, config) {
         if (!orderTransitions[order.status]?.includes(status)) {
           throw new HttpError(409, 'This order cannot move to that status.');
         }
+        if (order.gatewayPaymentId) {
+          if (order.paymentTestMode && status === 'Confirmed') {
+            throw new HttpError(409, 'Test payments cannot reserve real inventory.');
+          }
+          const fullyRefunded = order.refundedPaise >= order.total * 100;
+          if (status === 'Cancelled' && !fullyRefunded) {
+            throw new HttpError(409, 'Refund the payment in Razorpay before cancelling this order.');
+          }
+          if (fullyRefunded && ['Confirmed', 'Shipped'].includes(status)) {
+            throw new HttpError(409, 'A refunded order cannot be fulfilled.');
+          }
+        }
 
         const reserve = status === 'Confirmed';
         const release =
@@ -595,6 +751,9 @@ export function createApp(db, config) {
   }
 
   app.use((error, _req, res, _next) => {
+    if (error instanceof PaymentGatewayError) {
+      return res.status(502).json({ error: error.message });
+    }
     if (error instanceof ZodError) {
       return res
         .status(400)

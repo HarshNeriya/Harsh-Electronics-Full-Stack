@@ -1,10 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useStore } from "../context/StoreContext";
 import { newReference, orderMessage } from "../services/demoApi";
 import { whatsapp } from "../data/business";
 import { money } from "../data/catalog";
 import { backend, backendEnabled, apiError } from "../services/backend";
+import { openRazorpay, paymentRequestId } from "../services/razorpay";
 import PageTitle from "../components/PageTitle";
 import { EmptyCart, Summary } from "./Cart";
 export default function Checkout() {
@@ -20,7 +21,24 @@ export default function Checkout() {
   const [done, setDone] = useState(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [gateway, setGateway] = useState(null);
+  const [method, setMethod] = useState(backendEnabled ? "Cash on Delivery" : "UPI");
+  const [pendingRef, setPendingRef] = useState("");
   const requestId = useRef(null);
+
+  useEffect(() => {
+    if (!backendEnabled) return;
+    const controller = new AbortController();
+    backend.get("/payments/config", { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setGateway(data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setGateway({ online: false });
+      });
+    return () => controller.abort();
+  }, []);
+
   async function submit(e) {
     e.preventDefault();
     if (!items.length || sending) return;
@@ -38,16 +56,40 @@ export default function Checkout() {
     try {
       let order;
       if (backendEnabled) {
-        requestId.current ??= crypto.randomUUID();
-        ({ data: order } = await backend.post("/orders", {
+        const details = {
           ...fields,
           coupon,
-          requestId: requestId.current,
           items: items.map(({ product, quantity }) => ({
             id: product.id,
             quantity,
           })),
-        }));
+        };
+        if (fields.payment === "Razorpay") {
+          const attempt = await paymentRequestId(details, account?.id);
+          ({ data: order } = await backend.post("/orders", { ...details, requestId: attempt.id }));
+          setPendingRef(order.id);
+          if (order.checkout) {
+            const proof = await openRazorpay(order.checkout, fields);
+            ({ data: order } = await backend.post("/payments/razorpay/verify", {
+              ...proof,
+              requestId: attempt.id,
+            }));
+          }
+          if (order.paymentStatus !== "paid") {
+            setError("Payment is awaiting confirmation. Check the order status before trying again.");
+            return;
+          }
+          if (order.refundedAmount >= order.total) {
+            attempt.forget();
+            setError("This payment was refunded. Submit again to start a new checkout.");
+            return;
+          }
+          attempt.forget();
+          setPendingRef("");
+        } else {
+          requestId.current ??= crypto.randomUUID();
+          ({ data: order } = await backend.post("/orders", { ...details, requestId: requestId.current }));
+        }
       } else {
         order = {
           id: newReference("HE"),
@@ -65,7 +107,7 @@ export default function Checkout() {
       setDone(order);
       clearCart();
     } catch (failure) {
-      setError(apiError(failure));
+      setError(failure.isAxiosError ? apiError(failure) : failure.message);
       if (failure.response?.status === 409) {
         requestId.current = null;
         void refreshCatalog();
@@ -80,14 +122,16 @@ export default function Checkout() {
         title="Checkout"
         description={
           backendEnabled
-            ? "Submit an order request. The shop confirms stock, delivery and payment separately."
+            ? "Enter your delivery details and choose a payment method."
             : "Demonstration checkout. No payment is processed and no order is sent to the shop."
         }
       />
       {done ? (
         <div className="panel confirmation">
           <h2>
-            {backendEnabled ? "Order request saved" : "Demo order created"}
+            {done.paymentStatus === "paid"
+              ? done.paymentTestMode ? "Test payment verified" : "Payment received"
+              : backendEnabled ? "Order request saved" : "Demo order created"}
           </h2>
           <p>
             Your reference is <strong>{done.id}</strong>.
@@ -177,21 +221,24 @@ export default function Checkout() {
               />
             </label>
             <fieldset className="full">
-              <legend>
-                {backendEnabled
-                  ? "Preferred payment method"
-                  : "Demo payment method"}
-              </legend>
-              {["UPI", "Card", "Cash on Delivery"].map((method, i) => (
-                <label className="check" key={method}>
+              <legend>{backendEnabled ? "Payment method" : "Demo payment method"}</legend>
+              {(backendEnabled
+                ? gateway?.online ? ["Razorpay", "Cash on Delivery"] : ["Cash on Delivery"]
+                : ["UPI", "Card", "Cash on Delivery"]
+              ).map((option) => (
+                <label className="check" key={option}>
                   <input
                     type="radio"
                     name="payment"
-                    value={method}
-                    defaultChecked={!i}
+                    value={option}
+                    checked={method === option}
+                    onChange={() => setMethod(option)}
+                    disabled={sending}
                     required
                   />
-                  {method}
+                  {option === "Razorpay"
+                    ? "Pay online with Razorpay" + (gateway.testMode ? " (test mode)" : "")
+                    : option}
                 </label>
               ))}
             </fieldset>
@@ -200,11 +247,16 @@ export default function Checkout() {
                 {error}
               </p>
             )}
-            <button className="button primary full" disabled={sending}>
+            {pendingRef && !done && (
+              <Link className="text-button full" to={"/track-order/?id=" + encodeURIComponent(pendingRef)}>
+                Check payment order {pendingRef}
+              </Link>
+            )}
+            <button className="button primary full" disabled={sending || (backendEnabled && !gateway)}>
               {sending
-                ? "Saving…"
+                ? method === "Razorpay" ? "Waiting for payment…" : "Saving…"
                 : backendEnabled
-                  ? "Submit order request"
+                  ? method === "Razorpay" ? "Continue to Razorpay" : "Submit order request"
                   : "Place demo order"}
             </button>
           </form>
@@ -220,10 +272,9 @@ export default function Checkout() {
                 </li>
               ))}
             </ul>
-            <p>
-              Delivery charges and final pricing are confirmed with the shop for
-              real orders.
-            </p>
+            <p>{method === "Razorpay"
+              ? "Razorpay shows the amount charged now. The shop confirms delivery arrangements separately."
+              : "The shop confirms delivery charges and final pricing for real orders."}</p>
             <a
               className="button green"
               href={whatsapp(orderMessage(items, total))}

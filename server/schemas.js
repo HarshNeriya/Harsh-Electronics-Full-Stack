@@ -80,7 +80,7 @@ export const order = z
     email,
     phone,
     address: text(500),
-    payment: z.enum(['UPI', 'Card', 'Cash on Delivery']),
+    payment: z.enum(['UPI', 'Card', 'Cash on Delivery', 'Razorpay']),
     coupon: optional(30),
     items: z
       .array(
