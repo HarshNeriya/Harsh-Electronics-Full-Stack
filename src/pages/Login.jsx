@@ -7,9 +7,9 @@ import { backendEnabled } from "../services/backend";
 
 export default function Login({ register = false }) {
   const [params] = useSearchParams();
-  const next = params.get("next") === "orders";
-  const destination = next ? "/orders/" : "/account/";
-  const query = next ? "?next=orders" : "";
+  const next = params.get("next");
+  const destination = next === "orders" ? "/orders/" : next === "checkout" ? "/checkout/" : "/account/";
+  const query = next === "orders" || next === "checkout" ? `?next=${next}` : "";
   return backendEnabled ? (
     <CustomerLogin key={String(register)} register={register} destination={destination} query={query} />
   ) : (

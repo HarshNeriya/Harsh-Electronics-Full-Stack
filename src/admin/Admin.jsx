@@ -15,6 +15,7 @@ import { useStoredState } from "../hooks/useStoredState";
 import { newReference } from "../services/demoApi";
 import PageTitle from "../components/PageTitle";
 import useAdminRecords from "./useAdminRecords";
+import AdminOffers from "./AdminOffers";
 import { backendEnabled } from "../services/backend";
 import { productPhotoUrl, readProductPhoto } from "../services/productPhoto";
 
@@ -479,6 +480,16 @@ function StatusList({ kind, rows, setRows, busy }) {
                 <small>
                   {row.name} · {row.model || money(row.total)}
                 </small>
+                {row.items && (
+                  <>
+                    <small>{row.customerAccount
+                      ? `Account: ${row.customerAccount.name} · ${row.customerAccount.email}`
+                      : row.customerId ? "Linked customer account" : "Guest order"}</small>
+                    <small>{row.appliedOffer
+                      ? `Offer: ${row.appliedOffer.title} (${row.appliedOffer.code}) · ${row.appliedOffer.prize && !row.appliedOffer.discount ? "Giveaway entry" : money(row.appliedOffer.discount) + " saved"}`
+                      : row.coupon ? `Coupon: ${row.coupon} · ${money(row.discount)} saved` : "No offer applied"}</small>
+                  </>
+                )}
                 {backendEnabled && (
                   <details>
                     <summary>Request details</summary>
@@ -634,6 +645,7 @@ export default function Admin({ onExpired }) {
         <nav className="panel admin-nav" aria-label="Admin sections">
           {sections
             .filter((name) => !backendEnabled || name !== "Coupons")
+            .concat(backendEnabled ? ["Offers"] : [])
             .map((name) => (
               <button
                 key={name}
@@ -663,6 +675,8 @@ export default function Admin({ onExpired }) {
               brandRows={brandRows}
               busy={busy}
             />
+          ) : section === "Offers" ? (
+            <AdminOffers onExpired={onExpired} />
           ) : section === "Orders" ? (
             <StatusList
               kind={section}

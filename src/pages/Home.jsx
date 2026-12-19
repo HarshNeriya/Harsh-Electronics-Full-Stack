@@ -8,6 +8,7 @@ import {
   FiTool,
 } from "react-icons/fi";
 import HeroSlider from "../components/HeroSlider";
+import StoreOffers from "../components/StoreOffers";
 import Categories from "../components/Categories";
 import PartFinder from "../components/PartFinder";
 import FeaturedProducts from "../components/FeaturedProducts";
@@ -106,12 +107,14 @@ function Newsletter() {
 }
 export default function Home() {
   const { hash } = useLocation();
+  const { catalogLoading } = useStore();
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
-  }, [hash]);
+  }, [hash, catalogLoading]);
   return (
     <div className="wrap home">
       <HeroSlider />
+      <StoreOffers />
       <nav className="store-paths" aria-label="Shop and repair shortcuts">
         {routes.map(([Icon, title, copy, to]) => (
           <Link key={to} to={to}>

@@ -73,6 +73,31 @@ export const catalogSettings = {
   banners: z.object({ name: text(100), detail: text(220) }),
 };
 
+export const offer = z.object({
+  title: text(80),
+  description: text(220),
+  percent: z.number().int().min(0).max(90),
+  startsAt: z.string().datetime(),
+  endsAt: z.string().datetime(),
+  enabled: z.boolean(),
+  drawEnabled: z.boolean().default(false),
+  bogoProductId: z.union([slug, z.literal('')]).default(''),
+  prize: optional(100),
+}).refine(value => !value.prize || value.drawEnabled, {
+  path: ['prize'],
+  message: 'Enable the winner draw to advertise a gift.',
+}).refine(value => value.percent > 0 || value.bogoProductId || (value.prize && value.drawEnabled), {
+  path: ['percent'],
+  message: 'Use a discount, choose a Buy 1 Get 1 product, or enable a giveaway with a prize.',
+}).refine(value => Date.parse(value.endsAt) > Date.parse(value.startsAt), {
+  path: ['endsAt'],
+  message: 'End time must be after the start time.',
+});
+
+export const offerCode = z.string().regex(/^[A-Z0-9][A-Z0-9-]{2,29}$/, {
+  message: 'Use 3–30 uppercase letters, numbers or hyphens for the code.',
+});
+
 export const order = z
   .object({
     requestId: reference,

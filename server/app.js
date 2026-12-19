@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -7,6 +7,7 @@ import { rateLimit } from 'express-rate-limit';
 import { ZodError, z } from 'zod';
 
 import { brands, catalog, categories } from '../src/data/catalog.js';
+import { offerDiscount } from '../src/data/offerDiscount.js';
 import { adminAuth } from './auth.js';
 import {
   findSessionCustomer,
@@ -18,6 +19,13 @@ import { createRazorpay, PaymentGatewayError } from './razorpay.js';
 
 const noId = { projection: { _id: 0 } };
 const coupons = [{ code: 'HARSH10', percent: 10 }];
+const defaultCoupon = coupons[0];
+const activeOffer = (now) => ({
+  enabled: true,
+  deletedAt: { $exists: false },
+  startsAt: { $lte: now },
+  endsAt: { $gt: now },
+});
 
 const publicOrder = record => ({
   id: record.id,
@@ -66,6 +74,7 @@ export async function initialize(db) {
 
   await Promise.all([
     initializeCustomerAuth(db),
+    db.collection('offers').createIndex({ enabled: 1, endsAt: 1 }),
     products.createIndex({ id: 1 }, { unique: true }),
     products.createIndex({ name: 1 }),
     products.createIndex({ category: 1 }),
@@ -75,6 +84,7 @@ export async function initialize(db) {
     orders.createIndex({ requestId: 1 }, { unique: true }),
     orders.createIndex({ date: -1 }),
     orders.createIndex({ customerId: 1, date: -1 }),
+    orders.createIndex({ coupon: 1, date: 1 }),
     orders.createIndex({ gatewayOrderId: 1 }, { unique: true, sparse: true }),
     bookings.createIndex({ id: 1 }, { unique: true }),
     bookings.createIndex({ requestId: 1 }, { unique: true }),
@@ -154,6 +164,7 @@ export function createApp(db, config) {
   const orders = db.collection('orders');
   const bookings = db.collection('repairBookings');
   const catalogSettings = db.collection('catalogSettings');
+  const offers = db.collection('offers');
   const auth = adminAuth(config);
   const razorpay = createRazorpay(config.razorpay);
 
@@ -273,17 +284,26 @@ export function createApp(db, config) {
   });
 
   app.get('/api/catalog', async (_req, res) => {
-    const [productRows, settings] = await Promise.all([
+    const [productRows, settings, promotionRows] = await Promise.all([
       products
         .find({}, { projection: { _id: 0, reserved: 0, photo: 0 } })
         .sort({ name: 1 })
         .toArray(),
       catalogSettings.find({}, noId).sort({ name: 1, id: 1 }).toArray(),
+      offers.find({ enabled: true, deletedAt: { $exists: false }, endsAt: { $gt: new Date() } }, {
+        projection: { title: 1, description: 1, percent: 1, startsAt: 1, endsAt: 1, bogoProductId: 1, prize: 1 },
+      })
+        .sort({ startsAt: 1 }).toArray(),
     ]);
     const groups = { categories: [], brands: [], banners: [] };
 
     for (const { kind, ...row } of settings) groups[kind]?.push(row);
-    res.json({ products: productRows, coupons, ...groups });
+    res.json({
+      products: productRows,
+      coupons,
+      offers: promotionRows.map(({ _id, ...offer }) => ({ code: _id, ...offer })),
+      ...groups,
+    });
   });
 
   app.get('/api/payments/config', (_req, res) => {
@@ -291,9 +311,10 @@ export function createApp(db, config) {
   });
 
   app.post('/api/orders', submissions, async (req, res) => {
-    const input = schemas.order.parse(req.body);
     const customer = await findSessionCustomer(db, req);
-    const customerId = customer?._id;
+    if (!customer) throw new HttpError(401, 'Sign in to place your order.');
+    const input = schemas.order.parse(req.body);
+    const customerId = customer._id;
     const online = input.payment === 'Razorpay';
     if (online && !razorpay) throw new HttpError(503, 'Online payment is unavailable.');
     const checkoutHash = online
@@ -378,23 +399,37 @@ export function createApp(db, config) {
       (sum, item) => sum + item.product.price * item.quantity,
       0,
     );
-    const selectedCoupon = coupons.find(
-      item => item.code === input.coupon.toUpperCase(),
-    );
+    const code = input.coupon.toUpperCase();
+    const selectedCoupon = code === defaultCoupon.code
+      ? defaultCoupon
+      : code && await offers.findOne({ _id: code, ...activeOffer(new Date()) });
     if (input.coupon && !selectedCoupon) {
-      throw new HttpError(400, 'That coupon is unavailable.');
+      const wasScheduled = await offers.findOne({ _id: code });
+      throw new HttpError(wasScheduled ? 409 : 400, 'That coupon is unavailable.');
     }
 
-    const discount = Math.round(
-      (subtotal * (selectedCoupon?.percent || 0)) / 100,
-    );
+    const discount = offerDiscount(selectedCoupon, items, subtotal);
+    if (selectedCoupon?.bogoProductId && !discount) {
+      throw new HttpError(400, 'Add two units of the eligible product to use this offer.');
+    }
     const total = subtotal - discount;
     if (online && (!Number.isSafeInteger(total * 100) || total < 1)) {
       throw new HttpError(400, 'This order total cannot be paid online.');
     }
     const record = await insertOnce(orders, {
       ...input,
-      ...(customerId ? { customerId } : {}),
+      customerId,
+      customerAccount: { name: customer.name, email: customer.email },
+      ...(selectedCoupon && {
+        appliedOffer: {
+          code,
+          title: selectedCoupon.title || code,
+          percent: selectedCoupon.percent,
+          bogoProductId: selectedCoupon.bogoProductId || '',
+          prize: selectedCoupon.prize || '',
+          discount,
+        },
+      }),
       id: reference('HE'),
       items,
       subtotal,
@@ -514,6 +549,101 @@ export function createApp(db, config) {
 
   // Apply the admin guard before registering any private management routes.
   app.use('/api/admin', auth.guard);
+
+  app.get('/api/admin/offers', async (_req, res) => {
+    const rows = await offers.find({ deletedAt: { $exists: false } }).sort({ startsAt: -1 }).toArray();
+    res.json(rows.map(({ _id, ...offer }) => ({ code: _id, ...offer })));
+  });
+
+  app.put('/api/admin/offers/:code', async (req, res) => {
+    const code = schemas.offerCode.parse(req.params.code);
+    if (code === defaultCoupon.code) {
+      throw new HttpError(400, 'That code is reserved for the store coupon.');
+    }
+    const offer = schemas.offer.parse(req.body);
+    if (offer.bogoProductId && !await products.findOne({ id: offer.bogoProductId })) {
+      throw new HttpError(400, 'Choose an existing product for Buy 1 Get 1.');
+    }
+    const record = {
+      ...offer,
+      startsAt: new Date(offer.startsAt),
+      endsAt: new Date(offer.endsAt),
+    };
+    try {
+      await offers.updateOne({
+        _id: code, winner: { $exists: false }, deletedAt: { $exists: false },
+      }, { $set: record }, { upsert: true });
+    } catch (error) {
+      if (error.code === 11000) throw new HttpError(409, 'This offer code is already in use or belongs to a completed or deleted offer.');
+      throw error;
+    }
+    res.json({ code, ...record });
+  });
+
+  app.delete('/api/admin/offers/:code', async (req, res) => {
+    const code = schemas.offerCode.parse(req.params.code);
+    await offers.updateOne(
+      { _id: code, deletedAt: { $exists: false } },
+      { $set: { deletedAt: new Date(), enabled: false } },
+    );
+    res.status(204).end();
+  });
+
+  app.post('/api/admin/offers/:code/draw', async (req, res) => {
+    const code = schemas.offerCode.parse(req.params.code);
+    const offer = await offers.findOne({ _id: code, deletedAt: { $exists: false } });
+    if (!offer) throw new HttpError(404, 'Offer not found.');
+    if (offer.winner) return res.json(offer.winner);
+    if (!offer.drawEnabled || offer.endsAt > new Date()) {
+      throw new HttpError(409, 'Enable the draw and wait until the offer ends.');
+    }
+
+    const entrants = orders.aggregate([
+      { $match: {
+        coupon: new RegExp(`^${code}$`, 'i'),
+        date: { $gte: offer.startsAt.toISOString(), $lt: offer.endsAt.toISOString() },
+        customerId: { $type: 'objectId' },
+        status: { $in: ['Order requested', 'Confirmed', 'Shipped', 'Delivered'] },
+        payment: 'Razorpay',
+        paymentTestMode: false,
+        gatewayPaymentId: { $type: 'string' },
+        refundedPaise: { $in: [null, 0] },
+      } },
+      { $sort: { date: 1, id: 1 } },
+      { $group: {
+        _id: '$customerId',
+        orderId: { $first: '$id' },
+        name: { $first: '$name' },
+      } },
+    ]);
+    // Sample each account with equal probability without holding every entrant in memory.
+    let selected;
+    let entrantCount = 0;
+    for await (const entrant of entrants) {
+      if (randomInt(++entrantCount) === 0) selected = entrant;
+    }
+    if (!selected) throw new HttpError(409, 'No eligible paid customers used this offer.');
+
+    const winner = {
+      name: selected.name,
+      orderId: selected.orderId,
+      entrantCount,
+      selectedAt: new Date(),
+    };
+    const saved = await offers.findOneAndUpdate({
+      _id: code,
+      drawEnabled: true,
+      startsAt: offer.startsAt,
+      endsAt: offer.endsAt,
+      winner: { $exists: false },
+      deletedAt: { $exists: false },
+    }, { $set: { winner } }, { returnDocument: 'after' });
+    if (saved) return res.json(saved.winner);
+
+    const current = await offers.findOne({ _id: code, deletedAt: { $exists: false } });
+    if (current?.winner) return res.json(current.winner);
+    throw new HttpError(409, 'The offer was updated. Review the schedule and try again.');
+  });
 
   app.get('/api/admin/records', async (_req, res) => {
     const [orderRows, bookingRows] = await Promise.all([

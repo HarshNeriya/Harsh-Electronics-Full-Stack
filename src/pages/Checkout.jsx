@@ -16,6 +16,7 @@ export default function Checkout() {
     setOrders,
     clearCart,
     account,
+    customerSession,
     refreshCatalog,
   } = useStore();
   const [done, setDone] = useState(null);
@@ -41,7 +42,7 @@ export default function Checkout() {
 
   async function submit(e) {
     e.preventDefault();
-    if (!items.length || sending) return;
+    if (!items.length || sending || !account) return;
     const { city, state, pincode, ...fields } = Object.fromEntries(
       new FormData(e.currentTarget),
     );
@@ -115,6 +116,21 @@ export default function Checkout() {
     } finally {
       setSending(false);
     }
+  }
+  if (!done && !account) {
+    return (
+      <div className="wrap">
+        <PageTitle title="Checkout" />
+        {customerSession.loading ? <p role="status">Checking your account…</p> : (
+          <div className="panel confirmation">
+            <h2>Sign in to place your order</h2>
+            <p>Your cart will be here when you return.</p>
+            <Link className="button primary" to="/login/?next=checkout">Sign in</Link>{" "}
+            <Link className="button outline" to="/register/?next=checkout">Create account</Link>
+          </div>
+        )}
+      </div>
+    );
   }
   return (
     <div className="wrap">

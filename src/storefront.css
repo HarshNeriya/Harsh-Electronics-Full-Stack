@@ -217,6 +217,35 @@ body {font-variant-numeric:tabular-nums}
 .cart-page .cart-lines li:hover {border-color: var(--link)}
 .cart-page .cart-lines li button {position: relative; z-index: 1}
 .cart-page .summary > .button {margin-top: 10px}
+.cart-coupon {
+  display: grid;
+  gap: 10px;
+  margin-block: 14px 6px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--control);
+}
+.cart-coupon h3 svg {margin-right: 4px; color: var(--link)}
+.coupon-ticket {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 8px 10px;
+  border: 1px dashed var(--link);
+  border-radius: 9px;
+  background: var(--tint);
+  color: var(--link);
+}
+.coupon-ticket small {display: block; color: var(--muted)}
+.coupon-ticket strong {overflow-wrap: anywhere}
+.coupon-ticket button {min-height: 40px}
+.coupon-applied {border-style: solid}
+.coupon-entry {display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px}
+.coupon-entry input {min-width: 0; margin: 0}
+.coupon-entry input::placeholder {color: var(--muted)}
 .cart-page .quantity button {min-width: 40px; min-height: 40px}
 @media(max-width:760px) {
   .cart-layout {grid-template-columns: minmax(0, 1fr)}
@@ -346,4 +375,148 @@ body,:root[data-theme="dark"] body {color:var(--page-text)}
   .admin-records li {gap:8px}
   .admin-records li>.photo {width:46px}
   .admin-main .records li strong {overflow-wrap:anywhere}
+}
+.store-offers {
+  margin-block: clamp(1.5rem, 4vw, 3rem);
+  scroll-margin-top: 14rem;
+}
+.offer-heading,
+.offer-card-top,
+.offer-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+.offer-heading { margin-bottom: 1rem; }
+.offer-heading h2 { margin: 0; }
+.offer-heading .text-button { display: inline-flex; align-items: center; gap: .35rem; }
+.offers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 1rem;
+}
+.offer-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: .85rem;
+  min-width: 0;
+  padding: clamp(1.1rem, 3vw, 1.75rem);
+  border-radius: 1.4rem;
+  color: #fff;
+  background: radial-gradient(ellipse at 98% 0%, #6346b7, transparent 67%), #21163e;
+}
+.offer-card:nth-child(even) {
+  background: radial-gradient(ellipse at 98% 0%, #196a5b, transparent 67%), #122c2a;
+}
+.offer-card h3 { margin: 0; color: inherit; font-size: clamp(1.25rem, 3vw, 1.7rem); overflow-wrap: anywhere; }
+.offer-card p { margin: 0 0 auto; color: #f3edf9; overflow-wrap: anywhere; }
+.offer-card-top { align-items: flex-start; }
+.offer-status,
+.offer-code {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  border: 1px solid #ffffff48;
+  border-radius: .55rem;
+  padding: .4rem .65rem;
+  background: #ffffff12;
+  font-size: .88rem;
+  font-weight: 700;
+}
+.offer-percent { font-size: clamp(2.25rem, 6vw, 4rem); font-weight: 800; line-height: .95; color: #ffe597; }
+.offer-percent small { font-size: .32em; letter-spacing: .07em; }
+.offer-bogo { font-size: clamp(1.5rem, 4vw, 2.6rem); line-height: 1.1; }
+.offer-card.offer-giveaway {
+  background: radial-gradient(ellipse at 90% 0%, #885b2d, transparent 68%), #281a3e;
+  box-shadow: inset 0 0 0 1px #ffc76d70;
+}
+.offer-giveaway .offer-percent svg { animation: giveaway-float 3s ease-in-out 3; }
+.offer-fireworks { position: absolute; inset: 0; pointer-events: none; }
+.offer-firework {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  color: #ffbf47;
+  --firework-delay: .08s;
+  --spark-distance: 3rem;
+}
+.offer-firework:nth-child(2) { top: -2rem; left: 20%; color: #ff789e; --firework-delay: .22s; --spark-distance: 2.2rem; }
+.offer-firework:nth-child(3) { top: -1rem; left: 78%; color: #5de4d2; --firework-delay: .36s; --spark-distance: 2.5rem; }
+.offer-firework i {
+  position: absolute;
+  width: .24rem;
+  height: .75rem;
+  border-radius: 1rem;
+  background: currentColor;
+  box-shadow: 0 0 .45rem currentColor;
+  animation: offer-firework-burst .75s var(--firework-delay) ease-out both;
+}
+@keyframes giveaway-float {
+  50% { transform: translateY(-.3em) rotate(-10deg); }
+}
+@keyframes offer-firework-burst {
+  0% { opacity: 0; transform: rotate(var(--spark-angle)) translateY(0) scale(.4); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--spark-angle)) translateY(calc(-1 * var(--spark-distance))) scale(.15); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .offer-giveaway .offer-percent svg { animation: none; }
+  .offer-fireworks { display: none; }
+}
+.offer-timing { display: grid; gap: .35rem; font-size: .85rem; }
+.offer-countdown { display: flex; flex-wrap: wrap; gap: .4rem; }
+.offer-countdown > span {
+  display: grid;
+  min-width: 3rem;
+  justify-items: center;
+  border-radius: .5rem;
+  background: #120c28ad;
+  padding: .25rem .5rem;
+  font-variant-numeric: tabular-nums;
+}
+.offer-countdown strong { font-size: 1.15rem; }
+.offer-countdown small { color: #f3edf9; }
+.offer-card-footer { padding-top: .85rem; border-top: 1px dashed #ffffff55; }
+.offer-code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+.offer-card .button {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  background: #ffe597;
+  color: #24183e;
+  border-color: transparent;
+}
+.offer-card .button:hover { background: #fff1bd; color: #24183e; }
+.admin-offers h2,
+.admin-offer-list small { display: flex; align-items: center; gap: .4rem; }
+.admin-offers fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .8rem;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  border: 0;
+}
+.admin-offers fieldset label:not(.check) { display: grid; gap: .4rem; }
+.admin-offers input:not([type="checkbox"]),
+.admin-offers textarea { width: 100%; min-width: 0; }
+.offer-admin-wide { grid-column: 1 / -1; }
+.offer-admin-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: .5rem; }
+.admin-offer-list { display: grid; gap: .6rem; list-style: none; padding: 0; }
+.admin-offer-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding-block: .65rem;
+  border-bottom: 1px solid var(--line);
+}
+.admin-offer-list li > div { display: grid; gap: .35rem; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .admin-offers fieldset { grid-template-columns: minmax(0, 1fr); }
+  .offer-admin-actions { justify-content: start; }
 }

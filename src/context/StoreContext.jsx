@@ -2,16 +2,19 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useRef,
   useState,
 } from "react";
 import { catalog, categories, brands } from "../data/catalog";
+import { offerDiscount } from "../data/offerDiscount";
 import { useStoredState } from "../hooks/useStoredState";
 import { useBackendCatalog } from "../hooks/useBackendCatalog";
 import { useCustomerSession } from "../hooks/useCustomerSession";
 import { backendEnabled } from "../services/backend";
 
 const Store = createContext(null);
+const noOffers = [];
 export const useStore = () => useContext(Store);
 export function StoreProvider({ children }) {
   const [demoProducts, setProducts] = useStoredState("he-products", catalog);
@@ -49,13 +52,31 @@ export function StoreProvider({ children }) {
   const [demoCoupons, setCoupons] = useStoredState("he-coupons", [
     { code: "HARSH10", percent: 10 },
   ]);
-  const coupons = backendEnabled ? remote.catalog.coupons : demoCoupons;
+  const offers = remote.catalog.offers ?? noOffers;
+  const [offerTime, setOfferTime] = useState(Date.now);
+  useEffect(() => {
+    const now = Date.now();
+    const next = Math.min(...offers.flatMap(({ startsAt, endsAt }) =>
+      [Date.parse(startsAt), Date.parse(endsAt)].filter((time) => time > now),
+    ));
+    const timeout = Number.isFinite(next)
+      ? setTimeout(() => setOfferTime(Date.now()), Math.min(next - now, 2_147_483_647))
+      : undefined;
+    return () => clearTimeout(timeout);
+  }, [offers, offerTime]);
+  const now = Date.now();
+  const coupons = backendEnabled
+    ? [...offers.filter(({ startsAt, endsAt }) =>
+      Date.parse(startsAt) <= now && Date.parse(endsAt) > now), ...remote.catalog.coupons]
+    : demoCoupons;
   const [coupon, setCoupon] = useStoredState("he-active-coupon", "");
   const [quick, setQuick] = useState(null);
   const [toast, setToast] = useState("");
+  const [starBurst, setStarBurst] = useState(0);
   const timer = useRef(null);
-  const notify = useCallback((message) => {
+  const notify = useCallback((message, celebrate = false) => {
     setToast(message);
+    setStarBurst((previous) => celebrate ? (previous || Date.now()) + 1 : 0);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setToast(""), 3200);
   }, []);
@@ -73,10 +94,7 @@ export function StoreProvider({ children }) {
     (sum, item) => sum + item.product.price * item.quantity,
     0,
   );
-  const discount = Math.round(
-    (subtotal * (coupons.find((item) => item.code === coupon)?.percent || 0)) /
-      100,
-  );
+  const discount = offerDiscount(coupons.find((item) => item.code === coupon), items, subtotal);
   const total = subtotal - discount;
   function change(product, update) {
     setBasket((current) => {
@@ -148,8 +166,10 @@ export function StoreProvider({ children }) {
         quick,
         setQuick,
         toast,
+        starBurst,
         notify,
         coupons,
+        offers,
         setCoupons,
         coupon,
         setCoupon,

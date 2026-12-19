@@ -3,7 +3,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { test } from 'node:test';
 
-import { MongoClient } from 'mongodb';
+import { MongoClient, ObjectId } from 'mongodb';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 
 import { createApp, initialize } from './app.js';
@@ -44,10 +44,11 @@ test(
 
     let url = await listen();
     let cookie = '';
+    let checkoutCookie = '';
 
     async function call(
       path,
-      { method = 'GET', body, admin = false, origin, customerCookie } = {},
+      { method = 'GET', body, admin = false, origin, customerCookie = checkoutCookie } = {},
     ) {
       const response = await fetch(url + path, {
         method,
@@ -217,7 +218,17 @@ test(
       items: [{ id: 'remote', quantity: 2 }],
       total: 1,
     };
+    const storeCustomer = await call('/customer/register', {
+      method: 'POST', body: { ...customer, email: 'checkout@example.invalid' },
+    });
+    assert.equal(storeCustomer.status, 201);
+    checkoutCookie = storeCustomer.headers.get('set-cookie').split(';')[0];
     const created = await call('/orders', { method: 'POST', body: sample });
+    const savedOrder = await db.collection('orders').findOne({ id: created.data.id });
+    assert.ok(savedOrder.customerId);
+    assert.equal(savedOrder.customerAccount.email, 'checkout@example.invalid');
+    assert.equal(savedOrder.appliedOffer.code, 'HARSH10');
+    assert.equal(savedOrder.appliedOffer.discount, savedOrder.discount);
     assert.equal(created.status, 201);
     assert.equal(created.data.total, 810);
     assert.equal(created.data.email, undefined);
@@ -390,9 +401,10 @@ test(
 
     const guestOrder = await call('/orders', {
       method: 'POST',
+      customerCookie: '',
       body: { ...checkout, requestId: randomUUID() },
     });
-    assert.equal(guestOrder.status, 201);
+    assert.equal(guestOrder.status, 401);
     const firstHistory = await call(history, { customerCookie: firstCookie });
     const secondHistory = await call(history, { customerCookie: secondCookie });
     assert.deepEqual(
@@ -488,6 +500,108 @@ test(
     const refund = { refund: { entity: { payment_id: 'pay_RazorpayTest' } } };
     assert.equal((await webhook('refund.processed', refund)).status, 204);
     assert.equal((await submitOnline()).data.refundedAmount, 2339);
+
+    const offerPath = '/admin/offers/FLASH20';
+    const now = Date.now();
+    const time = offset => new Date(now + offset).toISOString();
+    const campaign = {
+      title: 'Flash deals on TV parts',
+      description: 'Save 20 percent during the sale.',
+      percent: 20,
+      startsAt: time(60_000),
+      endsAt: time(120_000),
+      enabled: false,
+    };
+    const saveOffer = (updates = {}, admin = true) => call(offerPath, {
+      method: 'PUT', admin, body: { ...campaign, ...updates },
+    });
+    const offerProduct = await db.collection('products').findOne({
+      stock: { $gte: 1 },
+      $or: [{ reserved: 0 }, { reserved: { $exists: false } }],
+    });
+    assert.ok(offerProduct);
+    const offerOrder = () => call('/orders', {
+      method: 'POST',
+      customerCookie: firstCookie,
+      body: {
+        ...sample, requestId: randomUUID(), coupon: 'FLASH20',
+        items: [{ id: offerProduct.id, quantity: 1 }],
+      },
+    });
+    const hasPublicOffer = async () =>
+      (await call('/catalog')).data.offers.some(offer => offer.code === 'FLASH20');
+    assert.equal((await saveOffer({}, false)).status, 401);
+    assert.equal((await saveOffer({ endsAt: time(0) })).status, 400);
+    assert.equal((await saveOffer()).status, 200);
+    assert.equal(await hasPublicOffer(), false);
+    assert.equal((await saveOffer({ enabled: true })).status, 200);
+    assert.equal(await hasPublicOffer(), true);
+    const early = await offerOrder();
+    assert.equal(early.status, 409);
+    assert.match(early.data.error, /coupon is unavailable/);
+    assert.equal((await saveOffer({ enabled: true, startsAt: time(-60_000) })).status, 200);
+    const discounted = await offerOrder();
+    assert.equal(discounted.status, 201, discounted.data.error);
+    assert.equal(discounted.data.discount, Math.round(discounted.data.subtotal * 0.2));
+    assert.equal((await saveOffer({
+      enabled: true, startsAt: time(-60_000), endsAt: time(-30_000),
+    })).status, 200);
+    assert.equal(await hasPublicOffer(), false);
+    const expired = await offerOrder();
+    assert.equal(expired.status, 409);
+    assert.match(expired.data.error, /coupon is unavailable/);
+
+    const draw = (admin = true) => call(offerPath + '/draw', { method: 'POST', admin, body: {} });
+    assert.equal((await draw(false)).status, 401);
+    assert.equal((await saveOffer({ drawEnabled: true, enabled: true })).status, 200);
+    assert.match((await draw()).data.error, /wait until the offer ends/);
+    assert.equal((await saveOffer({
+      drawEnabled: true, enabled: true, startsAt: time(-60_000), endsAt: time(-30_000),
+    })).status, 200);
+    assert.match((await draw()).data.error, /No eligible/);
+
+    const eligibleAccount = new ObjectId();
+    const paidEntry = {
+      coupon: 'flash20',
+      date: time(-45_000),
+      payment: 'Razorpay',
+      paymentTestMode: false,
+      refundedPaise: 0,
+      status: 'Confirmed',
+      name: 'Paid customer',
+    };
+    const entrants = [
+      { customerId: eligibleAccount },
+      { customerId: eligibleAccount, date: time(-40_000) },
+      { customerId: new ObjectId(), paymentTestMode: true },
+      { customerId: new ObjectId(), refundedPaise: 100 },
+      { customerId: new ObjectId(), status: 'Cancelled' },
+      { customerId: new ObjectId(), date: time(0) },
+      {},
+    ];
+    await db.collection('orders').insertMany(entrants.map((entry, index) => ({
+      ...paidEntry,
+      ...entry,
+      id: 'HE-DRAW-' + index,
+      requestId: randomUUID(),
+      gatewayPaymentId: 'pay_AwardFixture' + index,
+    })));
+    const results = await Promise.all([draw(), draw()]);
+    assert.equal(results[0].status, 200);
+    assert.equal(results[1].status, 200);
+    assert.deepEqual(results[0].data, results[1].data);
+    assert.equal(results[0].data.entrantCount, 1);
+    assert.equal(results[0].data.orderId, 'HE-DRAW-0');
+    assert.equal((await saveOffer()).status, 409);
+    const adminOffers = await call('/admin/offers', { admin: true });
+    assert.deepEqual(adminOffers.data.find(offer => offer.code === 'FLASH20').winner, results[0].data);
+
+    assert.equal((await call(offerPath, { method: 'DELETE' })).status, 401);
+    assert.equal((await call(offerPath, { method: 'DELETE', admin: true })).status, 204);
+    assert.equal((await draw()).status, 404);
+    assert.equal((await call('/admin/offers', { admin: true })).data.some(offer => offer.code === 'FLASH20'), false);
+    assert.equal((await db.collection('offers').findOne({ _id: 'FLASH20' })).winner.orderId, 'HE-DRAW-0');
+    assert.equal((await db.collection('orders').findOne({ id: discounted.data.id })).appliedOffer.code, 'FLASH20');
 
     await db.dropDatabase();
   },

@@ -19,7 +19,7 @@ function useDialog(open) {
   return ref;
 }
 export default function StoreOverlays() {
-  const { quick, setQuick, toast, count } =
+  const { quick, setQuick, toast, count, starBurst } =
     useStore();
   const modal = useDialog(!!quick);
   return (
@@ -110,6 +110,17 @@ export default function StoreOverlays() {
         </Link>
       </nav>
       <div className={toast ? "toast visible" : "toast"} role="status">
+        {toast && starBurst > 0 && (
+          <span key={starBurst} className="offer-fireworks" aria-hidden="true">
+            {[0, 1, 2].map((burst) => (
+              <span className="offer-firework" key={burst}>
+                {Array.from({ length: 12 }, (_, index) => (
+                  <i key={index} style={{ "--spark-angle": `${index * 30}deg` }} />
+                ))}
+              </span>
+            ))}
+          </span>
+        )}
         {toast}
       </div>
     </>

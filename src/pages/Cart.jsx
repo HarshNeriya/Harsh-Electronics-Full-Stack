@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { productPhotoUrl } from "../services/productPhoto";
 import { Link } from "react-router-dom";
-import { FiMinus, FiPlus, FiShoppingBag, FiTrash2 } from "react-icons/fi";
+import { FiCheckCircle, FiMinus, FiPlus, FiShoppingBag, FiTag, FiTrash2 } from "react-icons/fi";
 import { useStore } from "../context/StoreContext";
 import { money } from "../data/catalog";
 import { whatsapp } from "../data/business";
@@ -91,18 +92,22 @@ export function EmptyCart() {
 }
 export default function Cart() {
   const {
-    items, count, total, coupons, coupon, setCoupon, notify,
-    catalogLoading, catalogError, refreshCatalog,
+    items, count, total, discount, coupons, coupon, setCoupon,
+    catalogLoading, catalogError, refreshCatalog, notify, account,
   } = useStore();
-  function apply(e) {
-    e.preventDefault();
-    const code = String(new FormData(e.currentTarget).get("coupon"))
-      .trim()
-      .toUpperCase();
-    if (coupons.some((item) => item.code === code)) {
-      setCoupon(code);
-      notify("Coupon applied.");
-    } else notify("That coupon code is unavailable.");
+  const [couponError, setCouponError] = useState("");
+  const applied = coupons.find((offer) => offer.code === coupon);
+  const featured = coupons[0];
+
+  function apply(value) {
+    const code = value.trim().toUpperCase();
+    if (!coupons.some((offer) => offer.code === code)) {
+      setCouponError("That coupon code is unavailable.");
+      return;
+    }
+    setCouponError("");
+    setCoupon(code);
+    notify(`${code} applied to your cart.`, true);
   }
   return (
     <div className="wrap cart-page">
@@ -124,31 +129,57 @@ export default function Cart() {
             <CartItems />
           </section>
           <Summary>
-            <form className="coupon" onSubmit={apply}>
-              <label>
-                {backendEnabled ? "Coupon code" : "Demo coupon"}
-                <input name="coupon" placeholder="HARSH10" required />
-              </label>
-              <button className="button outline">Apply</button>
-            </form>
-            {coupon && (
-              <button className="text-button" onClick={() => setCoupon("")}>
-                Remove {coupon}
-              </button>
-            )}
+            <section className="cart-coupon" aria-labelledby="cart-coupon-title">
+              <h3 id="cart-coupon-title"><FiTag aria-hidden="true" /> {backendEnabled ? "Coupon code" : "Demo coupon"}</h3>
+              {applied ? (
+                <div className="coupon-ticket coupon-applied">
+                  <div role="status">
+                    <strong><FiCheckCircle aria-hidden="true" /> {applied.code} applied</strong>
+                    <small>{applied.bogoProductId && !discount ? "Add two units of the eligible product to redeem." : applied.prize && !applied.percent && !applied.bogoProductId ? "Entry qualifies after an eligible signed-in payment." : `You save ${money(discount)}`}</small>
+                  </div>
+                  <button type="button" className="text-button" onClick={() => setCoupon("")}>Remove</button>
+                </div>
+              ) : (
+                <>
+                  {coupon && !catalogLoading && (
+                    <p className="error" role="status">
+                      {coupon} is unavailable. Choose another code or{" "}
+                      <button type="button" className="text-button" onClick={() => setCoupon("")}>remove it</button>.
+                    </p>
+                  )}
+                  {featured && (
+                    <div className="coupon-ticket">
+                      <div><strong>{featured.code}</strong><small>{featured.bogoProductId ? "Buy 1 Get 1 Free" : featured.percent ? `${featured.percent}% off your cart` : "Giveaway entry code"}</small></div>
+                      <button type="button" className="text-button" onClick={() => apply(featured.code)}>Use code</button>
+                    </div>
+                  )}
+                  <form className="coupon-entry" onSubmit={(event) => {
+                    event.preventDefault();
+                    apply(String(new FormData(event.currentTarget).get("coupon")));
+                  }}>
+                    <input name="coupon" aria-label="Enter coupon code" placeholder="Enter code" autoComplete="off"
+                      required maxLength={30} aria-invalid={Boolean(couponError)}
+                      aria-describedby={couponError ? "cart-coupon-error" : undefined}
+                      onChange={() => setCouponError("")} />
+                    <button className="button outline">Apply</button>
+                  </form>
+                  {couponError && <p id="cart-coupon-error" className="error" role="alert">{couponError}</p>}
+                </>
+              )}
+            </section>
             <Link className="button primary" to="/checkout/">
               {backendEnabled
                 ? "Continue to checkout"
                 : "Continue to demo checkout"}
             </Link>
-            <a
+            {account ? <a
               className="button green"
               href={whatsapp(orderMessage(items, total))}
               target="_blank"
               rel="noreferrer"
             >
               Ask to order on WhatsApp
-            </a>
+            </a> : <Link className="button green" to="/login/?next=checkout">Sign in to order on WhatsApp</Link>}
           </Summary>
         </div>
       ) : (
