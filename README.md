@@ -34,3 +34,5 @@ The admin order details show the payment reference, test mode and refunded amoun
 The account order history displays status changes. Giveaway winners see their prize in their order history. The admin overview includes low-stock alerts, top products and offer usage.
 
 For email delivery, configure `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_FROM`, and, if required, `SMTP_USER` and `SMTP_PASSWORD` on the server. Set `SMTP_SECURE=true` for implicit TLS on port 465. The server retries failed deliveries every minute. Without SMTP configuration, account notifications remain available and emails are disabled.
+
+When `SMTP_USER` is an email address, the service sends one setup-check email to that address and records successful delivery in MongoDB. Failed attempts are retried.

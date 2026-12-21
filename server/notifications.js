@@ -23,6 +23,7 @@ export function startNotifications(db, env = process.env) {
     try {
       await transport.sendMail({ from: env.SMTP_FROM, to: email, subject, text });
       await deliveries.updateOne({ _id: key }, { $set: { sentAt: new Date() }, $unset: { leaseUntil: '' } });
+      return true;
     } catch {
       console.error('Notification email delivery failed; retry scheduled.');
     }
@@ -35,6 +36,12 @@ export function startNotifications(db, env = process.env) {
       const settings = db.collection('notificationSettings');
       await settings.updateOne({ _id: 'email' }, { $setOnInsert: { enabledAt: new Date() } }, { upsert: true });
       const { enabledAt } = await settings.findOne({ _id: 'email' });
+      // Send one setup check to the configured mailbox, with the same delivery lease as notifications.
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.SMTP_USER || '')) {
+        const sent = await deliver('smtp-setup-check', env.SMTP_USER, 'Harsh Electronics SMTP setup check',
+          'Your Harsh Electronics notification service has sent this setup check email.');
+        if (sent) console.log('SMTP setup check accepted by mail server.');
+      }
       for await (const order of db.collection('orders').find({
         statusHistory: { $exists: true }, customerId: { $exists: true }, paymentTestMode: { $ne: true },
       })) {
