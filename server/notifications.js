@@ -1,21 +1,37 @@
 import nodemailer from 'nodemailer';
 
 export function startNotifications(db, env = process.env) {
-  if (!env.SMTP_HOST || !env.SMTP_FROM) {
+  const useBrevo = Boolean(env.BREVO_API_KEY && env.BREVO_SENDER_EMAIL);
+  if (!useBrevo && (!env.SMTP_HOST || !env.SMTP_FROM)) {
     console.log('SMTP notifications disabled: host or sender missing.');
     return () => {};
   }
-  const transport = nodemailer.createTransport({
+  const transport = useBrevo ? null : nodemailer.createTransport({
     host: env.SMTP_HOST,
     port: Number(env.SMTP_PORT || 587),
     secure: env.SMTP_SECURE === 'true',
     ...(env.SMTP_USER && { auth: { user: env.SMTP_USER, pass: env.SMTP_PASSWORD } }),
   });
-  void transport.verify().then(() => {
-    console.log('SMTP connection verified.');
-  }).catch(error => {
-    console.error('SMTP verification failed:', /^[A-Z0-9_]+$/.test(error.code || '') ? error.code : 'SMTP_ERROR');
-  });
+  if (transport) {
+    void transport.verify().then(() => {
+      console.log('SMTP connection verified.');
+    }).catch(error => {
+      console.error('SMTP verification failed:', /^[A-Z0-9_]+$/.test(error.code || '') ? error.code : 'SMTP_ERROR');
+    });
+  }
+  async function sendMail(email, subject, text) {
+    if (!useBrevo) return transport.sendMail({ from: env.SMTP_FROM, to: email, subject, text });
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': env.BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({
+        sender: { name: 'Harsh Electronics', email: env.BREVO_SENDER_EMAIL },
+        to: [{ email }], subject, textContent: text,
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) throw new Error('Email API rejected request');
+  }
   const deliveries = db.collection('notificationDeliveries');
   let running = false;
 
@@ -29,7 +45,7 @@ export function startNotifications(db, env = process.env) {
     }, { $set: { leaseUntil: new Date(now.getTime() + 300000) } });
     if (!claim) return;
     try {
-      await transport.sendMail({ from: env.SMTP_FROM, to: email, subject, text });
+      await sendMail(email, subject, text);
       await deliveries.updateOne({ _id: key }, { $set: { sentAt: new Date() }, $unset: { leaseUntil: '' } });
       return true;
     } catch {
@@ -45,10 +61,11 @@ export function startNotifications(db, env = process.env) {
       await settings.updateOne({ _id: 'email' }, { $setOnInsert: { enabledAt: new Date() } }, { upsert: true });
       const { enabledAt } = await settings.findOne({ _id: 'email' });
       // Send one setup check to the configured mailbox, with the same delivery lease as notifications.
-      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.SMTP_USER || '')) {
-        const sent = await deliver('smtp-setup-check', env.SMTP_USER, 'Harsh Electronics SMTP setup check',
+      const testEmail = env.BREVO_TEST_EMAIL || env.SMTP_USER;
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(testEmail || '')) {
+        const sent = await deliver(useBrevo ? 'brevo-setup-check' : 'smtp-setup-check', testEmail, 'Harsh Electronics email setup check',
           'Your Harsh Electronics notification service has sent this setup check email.');
-        if (sent) console.log('SMTP setup check accepted by mail server.');
+        if (sent) console.log(useBrevo ? 'Brevo setup check accepted.' : 'SMTP setup check accepted by mail server.');
       }
       for await (const order of db.collection('orders').find({
         statusHistory: { $exists: true }, customerId: { $exists: true }, paymentTestMode: { $ne: true },
@@ -76,5 +93,5 @@ export function startNotifications(db, env = process.env) {
   const timer = setInterval(process, 60000);
   timer.unref();
   void process();
-  return () => { clearInterval(timer); transport.close(); };
+  return () => { clearInterval(timer); transport?.close(); };
 }

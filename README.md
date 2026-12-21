@@ -36,3 +36,7 @@ The account order history displays status changes. Giveaway winners see their pr
 For email delivery, configure `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_FROM`, and, if required, `SMTP_USER` and `SMTP_PASSWORD` on the server. Set `SMTP_SECURE=true` for implicit TLS on port 465. The server retries failed deliveries every minute. Without SMTP configuration, account notifications remain available and emails are disabled.
 
 When `SMTP_USER` is an email address, the service sends one setup-check email to that address and records successful delivery in MongoDB. Failed attempts are retried.
+
+### Render Free email delivery
+
+Render Free blocks outbound SMTP ports 25, 465 and 587. For HTTPS delivery, configure a verified Brevo sender and set `BREVO_API_KEY` and `BREVO_SENDER_EMAIL` in Render. Optionally set `BREVO_TEST_EMAIL` for the one-time setup check. Brevo takes precedence when both required values are present. Keep API keys in Render's environment settings.
