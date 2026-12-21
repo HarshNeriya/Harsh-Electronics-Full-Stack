@@ -5,6 +5,7 @@ import { test } from 'node:test';
 
 import { MongoClient, ObjectId } from 'mongodb';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
+import { Secret, TOTP } from 'otpauth';
 
 import { createApp, initialize } from './app.js';
 
@@ -617,6 +618,49 @@ test(
     assert.equal((await loginForSecurity()).status, 401);
     assert.equal((await call('/customer/session', {
       method: 'POST', body: { ...customer, password: 'a-new-long-customer-password' },
+    })).status, 200);
+
+    const mail = new Map();
+    config.accountOrigin = 'https://shop.example.invalid';
+    config.sendMail = async (_email, subject, body) => mail.set(subject, body);
+    const authenticator = new TOTP({ secret: new Secret({ size: 20 }) });
+    config.adminTotpSecret = authenticator.secret.base32;
+    url = await listen();
+
+    const adminLogin = code => call('/session', { method: 'POST', body: { password, code } });
+    assert.equal((await call('/session')).data.requiresTotp, true);
+    assert.equal((await call('/session', { admin: true })).data.authenticated, false);
+    assert.equal((await adminLogin()).status, 401);
+    const code = authenticator.generate();
+    assert.equal((await adminLogin(code)).status, 200);
+    assert.equal((await adminLogin(code)).status, 401);
+
+    const recoveryAccount = { ...customer, email: 'recovery@example.invalid' };
+    const registered = await call('/customer/register', { method: 'POST', body: recoveryAccount });
+    assert.equal(registered.status, 201);
+    const recoveryCookie = registered.headers.get('set-cookie').split(';')[0];
+    const tokenFromMail = (subject, key) => {
+      const link = new URL(mail.get(subject).split('\n')[1]);
+      assert.equal(link.origin, config.accountOrigin);
+      return new URLSearchParams(link.hash.slice(1)).get(key);
+    };
+    const verifyToken = tokenFromMail('Verify your Harsh Electronics email', 'verify');
+    const verifyEmail = () => call('/customer/verify-email', { method: 'POST', body: { token: verifyToken } });
+    assert.equal((await verifyEmail()).status, 204);
+    assert.equal((await verifyEmail()).status, 400);
+    assert.equal((await call('/customer/session', { customerCookie: recoveryCookie })).data.account.emailVerified, true);
+
+    const forgot = email => call('/customer/forgot-password', { method: 'POST', body: { email } });
+    assert.deepEqual((await forgot(recoveryAccount.email)).data, (await forgot('unknown@example.invalid')).data);
+    const resetToken = tokenFromMail('Reset your Harsh Electronics password', 'reset');
+    const reset = () => call('/customer/reset-password', {
+      method: 'POST', body: { token: resetToken, password: 'replacement-test-password' },
+    });
+    assert.equal((await reset()).status, 204);
+    assert.equal((await reset()).status, 400);
+    assert.equal((await call('/customer/session', { customerCookie: recoveryCookie })).data.account, null);
+    assert.equal((await call('/customer/session', {
+      method: 'POST', body: { ...recoveryAccount, password: 'replacement-test-password' },
     })).status, 200);
 
     await db.dropDatabase();

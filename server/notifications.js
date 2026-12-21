@@ -1,24 +1,17 @@
 import nodemailer from 'nodemailer';
 
-export function startNotifications(db, env = process.env) {
+export function createMailer(env = process.env) {
   const useBrevo = Boolean(env.BREVO_API_KEY && env.BREVO_SENDER_EMAIL);
   if (!useBrevo && (!env.SMTP_HOST || !env.SMTP_FROM)) {
-    console.log('SMTP notifications disabled: host or sender missing.');
-    return () => {};
+    return null;
   }
   const transport = useBrevo ? null : nodemailer.createTransport({
     host: env.SMTP_HOST,
     port: Number(env.SMTP_PORT || 587),
     secure: env.SMTP_SECURE === 'true',
+    requireTLS: env.SMTP_SECURE !== 'true',
     ...(env.SMTP_USER && { auth: { user: env.SMTP_USER, pass: env.SMTP_PASSWORD } }),
   });
-  if (transport) {
-    void transport.verify().then(() => {
-      console.log('SMTP connection verified.');
-    }).catch(error => {
-      console.error('SMTP verification failed:', /^[A-Z0-9_]+$/.test(error.code || '') ? error.code : 'SMTP_ERROR');
-    });
-  }
   async function sendMail(email, subject, text) {
     if (!useBrevo) return transport.sendMail({ from: env.SMTP_FROM, to: email, subject, text });
     const response = await fetch('https://api.brevo.com/v3/smtp/email', {
@@ -32,6 +25,12 @@ export function startNotifications(db, env = process.env) {
     });
     if (!response.ok) throw new Error('Email API rejected request');
   }
+  return { sendMail, useBrevo, close: () => transport?.close() };
+}
+
+export function startNotifications(db, env = process.env, mailer = createMailer(env)) {
+  if (!mailer) return () => {};
+  const { sendMail, useBrevo } = mailer;
   const deliveries = db.collection('notificationDeliveries');
   let running = false;
 
@@ -93,5 +92,5 @@ export function startNotifications(db, env = process.env) {
   const timer = setInterval(process, 60000);
   timer.unref();
   void process();
-  return () => { clearInterval(timer); transport?.close(); };
+  return () => { clearInterval(timer); mailer.close(); };
 }

@@ -12,6 +12,35 @@ const orderDate = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
 });
 
+function AccountEmailStatus({ verified }) {
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function resend() {
+    setBusy(true);
+    setError("");
+    try {
+      const { data } = await backend.post("/customer/verification-email", {});
+      setMessage(data.message);
+    } catch (failure) {
+      setError(apiError(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (verified) return <p className="account-status">Email verified</p>;
+  return (
+    <div>
+      <p>Email verification pending</p>
+      <button type="button" className="button outline" onClick={resend} disabled={busy}>
+        {busy ? "Sending…" : "Send verification link"}
+      </button>
+      {message && <p role="status">{message}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 function AccountSecurity({ onSignOut }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -173,6 +202,7 @@ export function Account({ history = false }) {
             {backendEnabled && <span className="account-session-badge"><FiShield aria-hidden="true" /> Signed in</span>}
             <h2>{account.name}</h2>
             <p>{account.email}</p>
+            {backendEnabled && <AccountEmailStatus verified={account.emailVerified} />}
             {!backendEnabled && <small>Demo profile</small>}
             <nav aria-label="Account navigation">
               <Link to="/account/" onClick={() => setSecurity(false)} aria-current={!history && !security ? "page" : undefined}>

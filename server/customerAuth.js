@@ -27,6 +27,7 @@ const profile = customer => ({
   id: customer._id.toHexString(),
   name: customer.name,
   email: customer.email,
+  emailVerified: Boolean(customer.emailVerifiedAt),
 });
 
 function sessionId(req) {
@@ -50,7 +51,7 @@ export async function findSessionCustomer(db, req) {
 
   const customer = await db.collection('customers').findOne(
     { _id: session.customerId },
-    { projection: { name: 1, email: 1, passwordChangedAt: 1 } },
+    { projection: { name: 1, email: 1, passwordChangedAt: 1, emailVerifiedAt: 1 } },
   );
   if (!customer || (session.passwordVersion || 0) !== (customer.passwordChangedAt?.getTime() || 0)) return null;
   return customer;
@@ -59,13 +60,15 @@ export async function findSessionCustomer(db, req) {
 export async function initializeCustomerAuth(db) {
   await Promise.all([
     db.collection('customers').createIndex({ email: 1 }, { unique: true }),
+    db.collection('customers').createIndex({ 'passwordReset.digest': 1 }, { sparse: true }),
+    db.collection('customers').createIndex({ 'emailProof.digest': 1 }, { sparse: true }),
     db
       .collection('customerSessions')
       .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
   ]);
 }
 
-export function mountCustomerAuth(app, db, { secure }) {
+export function mountCustomerAuth(app, db, { secure, accountOrigin, sendMail }) {
   const customers = db.collection('customers');
   const sessions = db.collection('customerSessions');
   const cookie = {
@@ -80,6 +83,70 @@ export function mountCustomerAuth(app, db, { secure }) {
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     message: { error: 'Too many account attempts. Try again later.' },
+  });
+  const mailEnabled = Boolean(accountOrigin && sendMail);
+  const passwordSchema = z.string().min(12).max(128);
+  const linkToken = z.string().regex(/^[a-f0-9]{64}$/);
+
+  async function issueEmail(filter, action) {
+    const reset = action === 'reset';
+    const field = reset ? 'passwordReset' : 'emailProof';
+    const token = randomBytes(32).toString('hex');
+    const now = Date.now();
+    const customer = await customers.findOneAndUpdate({
+      ...filter,
+      ...(reset ? {} : { emailVerifiedAt: { $exists: false } }),
+      $or: [{ [field + '.issuedAt']: { $exists: false } },
+        { [field + '.issuedAt']: { $lte: new Date(now - 60000) } }],
+    }, {
+      $set: { [field]: { digest: digest(token), issuedAt: new Date(now),
+        expiresAt: new Date(now + (reset ? 30 * 60 : 24 * 60 * 60) * 1000) } },
+    }, { projection: { email: 1 } });
+    if (!customer) return;
+    const url = new URL('/login/', accountOrigin);
+    url.hash = new URLSearchParams({ [action]: token }).toString();
+    const subject = reset ? 'Reset your Harsh Electronics password' : 'Verify your Harsh Electronics email';
+    void Promise.resolve().then(() => sendMail(customer.email, subject,
+      subject + ' using this link:\n' + url.href + '\n\nIf you did not request this, ignore this email.',
+    )).catch(() => console.error('Customer account email delivery failed.'));
+  }
+
+  app.post('/api/customer/forgot-password', attempts, async (req, res) => {
+    const address = email.parse(req.body?.email);
+    if (!mailEnabled) return res.status(503).json({ error: 'Account emails are currently unavailable.' });
+    await issueEmail({ email: address }, 'reset');
+    res.status(202).json({ message: 'If an account uses that email, a reset link will be sent.' });
+  });
+
+  app.post('/api/customer/reset-password', attempts, async (req, res) => {
+    const { token, password } = z.object({ token: linkToken, password: passwordSchema }).parse(req.body);
+    const salt = randomBytes(16).toString('hex');
+    const passwordHash = (await derive(password, salt, 64)).toString('hex');
+    const result = await customers.updateOne({
+      'passwordReset.digest': digest(token), 'passwordReset.expiresAt': { $gt: new Date() },
+    }, {
+      $set: { salt, passwordHash, passwordChangedAt: new Date(), emailVerifiedAt: new Date() },
+      $unset: { passwordReset: '', emailProof: '' },
+    });
+    if (!result.modifiedCount) return res.status(400).json({ error: 'This reset link is invalid or expired.' });
+    res.clearCookie(cookieName, cookie).status(204).end();
+  });
+
+  app.post('/api/customer/verification-email', attempts, async (req, res) => {
+    const customer = await findSessionCustomer(db, req);
+    if (!customer) return res.status(401).json({ error: 'Sign in to verify your email.' });
+    if (!mailEnabled) return res.status(503).json({ error: 'Account emails are currently unavailable.' });
+    await issueEmail({ _id: customer._id }, 'verify');
+    res.status(202).json({ message: 'Check your inbox or spam folder for the verification link.' });
+  });
+
+  app.post('/api/customer/verify-email', attempts, async (req, res) => {
+    const token = linkToken.parse(req.body?.token);
+    const result = await customers.updateOne({
+      'emailProof.digest': digest(token), 'emailProof.expiresAt': { $gt: new Date() },
+    }, { $set: { emailVerifiedAt: new Date() }, $unset: { emailProof: '' } });
+    if (!result.modifiedCount) return res.status(400).json({ error: 'This verification link is invalid or expired.' });
+    res.status(204).end();
   });
 
   async function signIn(req, res, customer, status) {
@@ -127,6 +194,7 @@ export function mountCustomerAuth(app, db, { secure }) {
       throw error;
     }
 
+    if (mailEnabled) await issueEmail({ _id: customer._id }, 'verify');
     await signIn(req, res, customer, 201);
   });
 
@@ -175,7 +243,7 @@ export function mountCustomerAuth(app, db, { secure }) {
     const passwordHash = (await derive(newPassword, salt, 64)).toString('hex');
     const changed = await customers.updateOne(
       { _id: customer._id, passwordHash: stored.passwordHash },
-      { $set: { salt, passwordHash, passwordChangedAt: new Date() } },
+      { $set: { salt, passwordHash, passwordChangedAt: new Date() }, $unset: { passwordReset: '' } },
     );
     if (!changed.matchedCount) return res.status(409).json({ error: 'Password changed. Sign in again.' });
     await sessions.deleteMany({ customerId: customer._id });

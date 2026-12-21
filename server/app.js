@@ -75,6 +75,7 @@ export async function initialize(db) {
 
   await Promise.all([
     initializeCustomerAuth(db),
+    db.collection('adminUsedCodes').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db.collection('offers').createIndex({ enabled: 1, endsAt: 1 }),
     products.createIndex({ id: 1 }, { unique: true }),
     products.createIndex({ name: 1 }),
@@ -166,7 +167,7 @@ export function createApp(db, config) {
   const bookings = db.collection('repairBookings');
   const catalogSettings = db.collection('catalogSettings');
   const offers = db.collection('offers');
-  const auth = adminAuth(config);
+  const auth = adminAuth(config, db);
   const razorpay = createRazorpay(config.razorpay);
 
   async function reconcilePayment(order, payment) {

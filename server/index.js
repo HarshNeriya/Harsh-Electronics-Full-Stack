@@ -2,7 +2,7 @@ import { config as dotenv } from 'dotenv';
 import { MongoClient } from 'mongodb';
 
 import { createApp, initialize } from './app.js';
-import { startNotifications } from './notifications.js';
+import { createMailer, startNotifications } from './notifications.js';
 
 dotenv({ path: 'server/.env' });
 
@@ -39,19 +39,27 @@ try {
   const db = client.db(MONGODB_DATABASE);
   await initialize(db);
 
+  const mailer = createMailer();
+  const accountOrigin = new URL(APP_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://127.0.0.1:' + PORT);
+  if (SECURE_COOKIES === 'true' && accountOrigin.protocol !== 'https:') {
+    throw new Error('Set APP_ORIGIN to the public HTTPS storefront URL.');
+  }
   const app = createApp(db, {
     password: ADMIN_PASSWORD,
     secret: SESSION_SECRET,
     secure: SECURE_COOKIES === 'true',
     trustProxy: TRUST_PROXY === 'true',
     origin: APP_ORIGIN,
+    accountOrigin: accountOrigin.origin,
+    sendMail: mailer?.sendMail,
+    adminTotpSecret: process.env.ADMIN_TOTP_SECRET,
     razorpay: {
       keyId: process.env.RAZORPAY_KEY_ID,
       keySecret: process.env.RAZORPAY_KEY_SECRET,
       webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET,
     },
   });
-  const stopNotifications = startNotifications(db);
+  const stopNotifications = startNotifications(db, process.env, mailer);
   const server = app.listen(Number(PORT), HOST, () =>
     console.log(`Harsh Electronics API listening at http://${HOST}:${PORT}`),
   );
