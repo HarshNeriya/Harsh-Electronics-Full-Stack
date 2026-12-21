@@ -1,12 +1,20 @@
 import nodemailer from 'nodemailer';
 
 export function startNotifications(db, env = process.env) {
-  if (!env.SMTP_HOST || !env.SMTP_FROM) return () => {};
+  if (!env.SMTP_HOST || !env.SMTP_FROM) {
+    console.log('SMTP notifications disabled: host or sender missing.');
+    return () => {};
+  }
   const transport = nodemailer.createTransport({
     host: env.SMTP_HOST,
     port: Number(env.SMTP_PORT || 587),
     secure: env.SMTP_SECURE === 'true',
     ...(env.SMTP_USER && { auth: { user: env.SMTP_USER, pass: env.SMTP_PASSWORD } }),
+  });
+  void transport.verify().then(() => {
+    console.log('SMTP connection verified.');
+  }).catch(error => {
+    console.error('SMTP verification failed:', /^[A-Z0-9_]+$/.test(error.code || '') ? error.code : 'SMTP_ERROR');
   });
   const deliveries = db.collection('notificationDeliveries');
   let running = false;
