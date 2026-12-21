@@ -35,6 +35,7 @@ const publicOrder = record => ({
   total: record.total,
   status: record.status,
   date: record.date,
+  statusHistory: record.statusHistory || [{ status: record.status, date: record.date }],
   ...(record.payment === 'Razorpay' && {
     paymentStatus: record.gatewayPaymentId ? 'paid' : 'pending',
     paymentTestMode: Boolean(record.paymentTestMode),
@@ -191,6 +192,15 @@ export function createApp(db, config) {
             refundedPaise: { $max: [{ $ifNull: ['$refundedPaise', 0] }, payment.amount_refunded || 0] },
             status: {
               $cond: [{ $eq: ['$status', 'Awaiting payment'] }, 'Order requested', '$status'],
+            },
+            statusHistory: {
+              $cond: [
+                { $eq: ['$status', 'Awaiting payment'] },
+                { $concatArrays: [{ $ifNull: ['$statusHistory', []] }, [
+                  { status: 'Order requested', date: new Date().toISOString() },
+                ]] },
+                { $ifNull: ['$statusHistory', []] },
+              ],
             },
           },
         },
@@ -436,6 +446,7 @@ export function createApp(db, config) {
       discount,
       total,
       status: online ? 'Awaiting payment' : 'Order requested',
+      statusHistory: [{ status: online ? 'Awaiting payment' : 'Order requested', date: new Date().toISOString() }],
       ...(online && { checkoutHash, paymentTestMode: razorpay.testMode }),
       date: new Date().toISOString(),
     });
@@ -483,6 +494,7 @@ export function createApp(db, config) {
             discount: 1,
             total: 1,
             status: 1,
+            statusHistory: 1,
             date: 1,
             payment: 1,
             paymentTestMode: 1,
@@ -494,7 +506,12 @@ export function createApp(db, config) {
       .sort({ date: -1 })
       .toArray();
 
-    res.json({ orders: records.map(publicOrder) });
+    const orderIds = records.map(order => order.id);
+    const wins = await offers.find({ 'winner.orderId': { $in: orderIds } }).toArray();
+    res.json({
+      orders: records.map(publicOrder),
+      wins: wins.map(offer => ({ code: offer._id, prize: offer.prize || offer.title, selectedAt: offer.winner.selectedAt })),
+    });
   });
 
   app.get('/api/orders/:id', async (req, res) => {
@@ -802,7 +819,8 @@ export function createApp(db, config) {
               session.withTransaction(async () => {
                 const update = await orders.updateOne(
                   { id, status: order.status },
-                  { $set: { status, updatedAt, stockReserved: reserve } },
+                  { $set: { status, updatedAt, stockReserved: reserve },
+                    $push: { statusHistory: { status, date: updatedAt } } },
                   { session },
                 );
                 if (!update.matchedCount) {
@@ -847,7 +865,8 @@ export function createApp(db, config) {
         } else {
           const update = await orders.updateOne(
             { id, status: order.status },
-            { $set: { status, updatedAt } },
+            { $set: { status, updatedAt },
+              $push: { statusHistory: { status, date: updatedAt } } },
           );
           if (!update.matchedCount) {
             throw new HttpError(409, 'The order changed. Reload and try again.');

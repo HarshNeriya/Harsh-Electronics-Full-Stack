@@ -520,3 +520,49 @@ body,:root[data-theme="dark"] body {color:var(--page-text)}
   .admin-offers fieldset { grid-template-columns: minmax(0, 1fr); }
   .offer-admin-actions { justify-content: start; }
 }
+.dashboard-insights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+  margin-block: 1.5rem;
+}
+.dashboard-insights ul { list-style: none; padding: 0; }
+.dashboard-insights li {
+  display: flex;
+  justify-content: space-between;
+  gap: .75rem;
+  padding-block: .65rem;
+  border-bottom: 1px solid var(--line);
+}
+.account-gift-notice {
+  padding: 1rem;
+  border-radius: .8rem;
+  background: #e9d3a0;
+  color: #35270e;
+}
+.order-timeline { list-style: none; padding: .5rem 0; display: flex; flex-wrap: wrap; gap: .7rem; }
+.order-timeline li { border-inline-start: 3px solid var(--link); padding-inline-start: .6rem; display: grid; gap: .2rem; }
+
+.account-security { display: grid; gap: 1rem; max-width: 34rem; }
+.account-security h2 { display: flex; align-items: center; gap: .65rem; margin: 0; }
+.account-security h2 svg { color: var(--link); }
+.account-security p { margin: 0; }
+.account-security form { padding-top: .6rem; }
+.account-security .button { justify-self: start; }
+.account-profile nav a, .account-profile nav button { transition: background .18s ease, transform .18s ease; }
+.account-profile nav a:hover, .account-profile nav button:hover { transform: translateX(3px); }
+.account-shortcuts a { border-radius: 1rem; transition: box-shadow .18s ease; }
+.account-shortcuts a:hover { box-shadow: 0 4px 18px #0002; }
+.account-security :focus-visible, .account-profile :focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
+.account-profile { position: relative; overflow: hidden; border-radius: 1.25rem; }
+.account-profile::before { content: ''; position: absolute; inset: 0 0 auto; height: 5px; background: linear-gradient(90deg, #f0aa45, #e17b38, #bc65a6); }
+.account-profile h2 { margin: .35rem 0; }
+.account-profile p { margin: .35rem 0; color: var(--muted); }
+.account-session-badge { display: inline-flex; align-items: center; gap: .3rem; border-radius: 2rem; padding: .3rem .65rem; background: var(--tint); color: var(--link); font-size: .8rem; font-weight: 650; }
+.account-profile nav > [aria-pressed="true"] { background: var(--tint); color: var(--link); }
+.account-content { border-radius: 1.25rem; }
+.account-shortcuts > a { min-height: 76px; padding: 1rem; gap: .9rem; }
+.account-shortcuts > a > svg:first-child { width: 2.5rem; height: 2.5rem; padding: .6rem; border-radius: .8rem; background: var(--tint); color: var(--link); }
+@media (prefers-reduced-motion: reduce) {
+  .account-profile nav a, .account-profile nav button, .account-shortcuts a { transition: none; }
+}

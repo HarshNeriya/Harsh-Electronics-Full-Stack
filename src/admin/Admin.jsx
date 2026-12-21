@@ -548,10 +548,26 @@ function StatusList({ kind, rows, setRows, busy }) {
   );
 }
 function Overview({ orders, products, bookings }) {
+  const lowStock = products.filter((product) => product.stock <= 5).sort((a, b) => a.stock - b.stock);
+  const offerStats = new Map();
+  const productStats = new Map();
   const revenue = orders.filter(
     (o) => !o.paymentTestMode && !["Cancelled", "Awaiting payment"].includes(o.status),
   );
   const total = revenue.reduce((sum, row) => sum + row.total, 0);
+  for (const order of revenue) {
+    if (order.coupon) {
+      const stats = offerStats.get(order.coupon) || { count: 0, savings: 0 };
+      stats.count++;
+      stats.savings += order.discount || 0;
+      offerStats.set(order.coupon, stats);
+    }
+    for (const { product, quantity } of order.items || []) {
+      const stats = productStats.get(product.id) || { name: product.name, quantity: 0 };
+      stats.quantity += quantity;
+      productStats.set(product.id, stats);
+    }
+  }
   const counts = [
     [FiActivity, "Order value", money(total)],
     [FiShoppingBag, "Total orders", orders.length],
@@ -585,6 +601,27 @@ function Overview({ orders, products, bookings }) {
           </article>
         ))}
       </div>
+      <section className="dashboard-insights">
+        <article className="panel">
+          <h2>Low stock alerts</h2>
+          <p>Products with 5 or fewer available units.</p>
+          {lowStock.length ? <ul>{lowStock.map((product) => (
+            <li key={product.id}><span>{product.name}</span><strong>{product.stock} left</strong></li>
+          ))}</ul> : <p>All products are above the alert threshold.</p>}
+        </article>
+        <article className="panel">
+          <h2>Top products</h2>
+          {productStats.size ? <ul>{[...productStats.entries()].sort((a, b) => b[1].quantity - a[1].quantity).slice(0, 5).map(([id, item]) => (
+            <li key={id}><span>{item.name}</span><strong>{item.quantity} units</strong></li>
+          ))}</ul> : <p>No order data yet.</p>}
+        </article>
+        <article className="panel">
+          <h2>Offer performance</h2>
+          {offerStats.size ? <ul>{[...offerStats.entries()].map(([code, stats]) => (
+            <li key={code}><span>{code} · {stats.count} orders</span><strong>{money(stats.savings)} saved</strong></li>
+          ))}</ul> : <p>No applied offers yet.</p>}
+        </article>
+      </section>
       <h2>Order value over 7 days</h2>
       <ul className="revenue">
         {series.map((day) => (

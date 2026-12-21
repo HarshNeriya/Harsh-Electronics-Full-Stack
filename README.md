@@ -29,3 +29,8 @@ Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` in Re
 In the same Razorpay mode, enable automatic capture and configure a webhook at `https://YOUR-HOST/api/payments/razorpay/webhook` for `payment.captured` and `refund.processed`. Use the same webhook secret as the server. The webhook requires a public HTTPS endpoint. Verify a completed test checkout and the webhook before using Live Mode credentials.
 
 The admin order details show the payment reference, test mode and refunded amount. Online payments charge the server-calculated merchandise total after coupons. Admin confirmation reserves stock. If stock cannot be fulfilled, process the refund in Razorpay and wait for it to appear in the admin panel before cancelling the order.
+# Customer notifications and dashboard
+
+The account order history displays status changes. Giveaway winners see their prize in their order history. The admin overview includes low-stock alerts, top products and offer usage.
+
+For email delivery, configure `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_FROM`, and, if required, `SMTP_USER` and `SMTP_PASSWORD` on the server. Set `SMTP_SECURE=true` for implicit TLS on port 465. The server retries failed deliveries every minute. Without SMTP configuration, account notifications remain available and emails are disabled.

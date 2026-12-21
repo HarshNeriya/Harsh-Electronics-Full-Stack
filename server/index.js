@@ -2,6 +2,7 @@ import { config as dotenv } from 'dotenv';
 import { MongoClient } from 'mongodb';
 
 import { createApp, initialize } from './app.js';
+import { startNotifications } from './notifications.js';
 
 dotenv({ path: 'server/.env' });
 
@@ -50,6 +51,7 @@ try {
       webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET,
     },
   });
+  const stopNotifications = startNotifications(db);
   const server = app.listen(Number(PORT), HOST, () =>
     console.log(`Harsh Electronics API listening at http://${HOST}:${PORT}`),
   );
@@ -57,6 +59,7 @@ try {
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () =>
       server.close(async () => {
+        stopNotifications();
         await client.close();
         process.exit(0);
       }),

@@ -48,10 +48,12 @@ export async function findSessionCustomer(db, req) {
     .findOne({ _id: id, expiresAt: { $gt: new Date() } });
   if (!session) return null;
 
-  return db.collection('customers').findOne(
+  const customer = await db.collection('customers').findOne(
     { _id: session.customerId },
-    { projection: { name: 1, email: 1 } },
+    { projection: { name: 1, email: 1, passwordChangedAt: 1 } },
   );
+  if (!customer || (session.passwordVersion || 0) !== (customer.passwordChangedAt?.getTime() || 0)) return null;
+  return customer;
 }
 
 export async function initializeCustomerAuth(db) {
@@ -87,6 +89,7 @@ export function mountCustomerAuth(app, db, { secure }) {
     await sessions.insertOne({
       _id: digest(token),
       customerId: customer._id,
+      passwordVersion: customer.passwordChangedAt?.getTime() || 0,
       expiresAt: new Date(Date.now() + lifetime),
     });
 
@@ -151,6 +154,32 @@ export function mountCustomerAuth(app, db, { secure }) {
     if (!customer && sessionId(req)) res.clearCookie(cookieName, cookie);
 
     res.json({ account: customer ? profile(customer) : null });
+  });
+
+  app.post('/api/customer/password', attempts, async (req, res) => {
+    const customer = await findSessionCustomer(db, req);
+    if (!customer) return res.status(401).json({ error: 'Sign in to manage your password.' });
+    const { currentPassword, newPassword } = z.object({
+      currentPassword: z.string().min(1).max(128),
+      newPassword: z.string().min(12).max(128),
+    }).parse(req.body);
+    const stored = await customers.findOne({ _id: customer._id });
+    const actual = await derive(currentPassword, stored.salt, 64);
+    if (!timingSafeEqual(actual, Buffer.from(stored.passwordHash, 'hex'))) {
+      return res.status(401).json({ error: 'Current password is incorrect.' });
+    }
+    if (currentPassword === newPassword) {
+      return res.status(400).json({ error: 'Choose a different password.' });
+    }
+    const salt = randomBytes(16).toString('hex');
+    const passwordHash = (await derive(newPassword, salt, 64)).toString('hex');
+    const changed = await customers.updateOne(
+      { _id: customer._id, passwordHash: stored.passwordHash },
+      { $set: { salt, passwordHash, passwordChangedAt: new Date() } },
+    );
+    if (!changed.matchedCount) return res.status(409).json({ error: 'Password changed. Sign in again.' });
+    await sessions.deleteMany({ customerId: customer._id });
+    res.clearCookie(cookieName, cookie).status(204).end();
   });
 
   app.delete('/api/customer/session', async (req, res) => {

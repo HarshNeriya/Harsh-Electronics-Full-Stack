@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { FiArrowRight, FiLogOut, FiPackage, FiSearch, FiUser } from "react-icons/fi";
+import { FiArrowRight, FiLock, FiLogOut, FiPackage, FiSearch, FiShield, FiUser } from "react-icons/fi";
 import { useStore } from "../context/StoreContext";
 import { money } from "../data/catalog";
 import { whatsapp } from "../data/business";
@@ -12,8 +12,55 @@ const orderDate = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
 });
 
+function AccountSecurity({ onSignOut }) {
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState(false);
+  async function submit(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    if (fields.get("newPassword") !== fields.get("confirmPassword")) {
+      setError("New passwords do not match.");
+      return;
+    }
+    setError("");
+    setBusy(true);
+    try {
+      await backend.post("/customer/password", {
+        currentPassword: fields.get("currentPassword"),
+        newPassword: fields.get("newPassword"),
+      });
+      form.reset();
+      setMessage("Password changed. Sign in again on all devices.");
+      await onSignOut();
+    } catch (failure) {
+      setError(apiError(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="account-security">
+      <h2><FiShield /> Account security</h2>
+      <p>Changing your password signs out all devices.</p>
+      {error && <p role="alert" className="error">{error}</p>}
+      {message && <p role="status">{message}</p>}
+      <form className="form-grid" onSubmit={submit}>
+        <label>Current password<input name="currentPassword" type={show ? "text" : "password"} autoComplete="current-password" required /></label>
+        <label>New password<input name="newPassword" type={show ? "text" : "password"} autoComplete="new-password" minLength={12} maxLength={128} required /></label>
+        <label>Confirm new password<input name="confirmPassword" type={show ? "text" : "password"} autoComplete="new-password" minLength={12} maxLength={128} required /></label>
+        <label className="check"><input type="checkbox" checked={show} onChange={event => setShow(event.target.checked)} /> Show passwords</label>
+        <button className="button primary" disabled={busy}><FiLock /> {busy ? "Saving…" : "Change password"}</button>
+      </form>
+    </section>
+  );
+}
+
 function CustomerOrders() {
   const [orders, setOrders] = useState(null);
+  const [wins, setWins] = useState([]);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -21,7 +68,10 @@ function CustomerOrders() {
     backend
       .get("/customer/orders", { signal: controller.signal })
       .then(({ data }) => {
-        if (!controller.signal.aborted) setOrders(data.orders);
+        if (!controller.signal.aborted) {
+          setOrders(data.orders);
+          setWins(data.wins || []);
+        }
       })
       .catch((failure) => {
         if (!controller.signal.aborted) setError(apiError(failure));
@@ -48,6 +98,10 @@ function CustomerOrders() {
   if (!orders) return <p role="status">Loading order history…</p>;
   if (!orders.length) return <AccountEmptyOrders />;
   return (
+    <>
+    {wins.map((win) => <p className="account-gift-notice" role="status" key={win.code}>
+      🎁 You won {win.prize} in {win.code}. Contact Harsh Electronics to collect your prize.
+    </p>)}
     <ul className="records customer-orders" aria-label="Your orders">
       {orders.map((order) => (
         <li key={order.id}>
@@ -68,11 +122,20 @@ function CustomerOrders() {
                 </li>
               ))}
             </ul>
+            <ol className="order-timeline" aria-label="Order updates">
+              {(order.statusHistory || []).map((event, index) => (
+                <li key={event.status + index}>
+                  <strong>{event.status}</strong>
+                  <small>{orderDate.format(new Date(event.date))}</small>
+                </li>
+              ))}
+            </ol>
           </div>
           <strong>{money(order.total)}</strong>
         </li>
       ))}
     </ul>
+    </>
   );
 }
 
@@ -89,6 +152,7 @@ function AccountEmptyOrders() {
 
 export function Account({ history = false }) {
   const { account, setAccount, orders, customerSession } = useStore();
+  const [security, setSecurity] = useState(() => new URLSearchParams(window.location.search).get("security") === "1");
   const historyOrders = account && !backendEnabled
     ? orders.filter((order) => order.email === account.email)
     : [];
@@ -106,24 +170,30 @@ export function Account({ history = false }) {
         <div className="account-layout">
           <aside className="panel account-profile" aria-label="Customer profile">
             <span className="account-icon" aria-hidden="true"><FiUser /></span>
+            {backendEnabled && <span className="account-session-badge"><FiShield aria-hidden="true" /> Signed in</span>}
             <h2>{account.name}</h2>
             <p>{account.email}</p>
             {!backendEnabled && <small>Demo profile</small>}
             <nav aria-label="Account navigation">
-              <Link to="/account/" aria-current={!history ? "page" : undefined}>
+              <Link to="/account/" onClick={() => setSecurity(false)} aria-current={!history && !security ? "page" : undefined}>
                 <FiUser /> Overview
               </Link>
               <Link to="/orders/" aria-current={history ? "page" : undefined}>
                 <FiPackage /> Order history
               </Link>
+              {backendEnabled && <button type="button" aria-pressed={security && !history} onClick={() => {
+                if (history) window.location.assign("/account/?security=1");
+                else setSecurity(!security);
+              }}><FiShield /> Security</button>}
               <button type="button" onClick={signOut} disabled={customerSession.loading}>
                 <FiLogOut /> {customerSession.loading ? "Signing out…" : "Sign out"}
               </button>
             </nav>
           </aside>
           <section className="panel account-content">
-            <h2>{history ? "Your orders" : "Account overview"}</h2>
-            {history ? (
+            {(!security || history) && <h2>{history ? "Your orders" : "Account overview"}</h2>}
+            {security && !history && backendEnabled ? <AccountSecurity onSignOut={signOut} /> :
+            history ? (
               backendEnabled ? (
                 <CustomerOrders key={account.id} />
               ) : historyOrders.length ? (

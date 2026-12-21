@@ -603,6 +603,22 @@ test(
     assert.equal((await db.collection('offers').findOne({ _id: 'FLASH20' })).winner.orderId, 'HE-DRAW-0');
     assert.equal((await db.collection('orders').findOne({ id: discounted.data.id })).appliedOffer.code, 'FLASH20');
 
+    const loginForSecurity = () => call('/customer/session', { method: 'POST', body: customer });
+    const securitySession = await loginForSecurity();
+    assert.equal(securitySession.status, 200);
+    const securityCookie = securitySession.headers.get('set-cookie').split(';')[0];
+    const changePassword = currentPassword => call('/customer/password', {
+      method: 'POST', customerCookie: securityCookie,
+      body: { currentPassword, newPassword: 'a-new-long-customer-password' },
+    });
+    assert.equal((await changePassword('incorrect')).status, 401);
+    assert.equal((await changePassword(customer.password)).status, 204);
+    assert.equal((await (await customerRequest('GET', securityCookie)).json()).account, null);
+    assert.equal((await loginForSecurity()).status, 401);
+    assert.equal((await call('/customer/session', {
+      method: 'POST', body: { ...customer, password: 'a-new-long-customer-password' },
+    })).status, 200);
+
     await db.dropDatabase();
   },
 );
