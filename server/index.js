@@ -52,7 +52,6 @@ try {
     origin: APP_ORIGIN,
     accountOrigin: accountOrigin.origin,
     sendMail: mailer?.sendMail,
-    adminTotpSecret: process.env.ADMIN_TOTP_SECRET,
     razorpay: {
       keyId: process.env.RAZORPAY_KEY_ID,
       keySecret: process.env.RAZORPAY_KEY_SECRET,

@@ -5,7 +5,6 @@ import { test } from 'node:test';
 
 import { MongoClient, ObjectId } from 'mongodb';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
-import { Secret, TOTP } from 'otpauth';
 
 import { createApp, initialize } from './app.js';
 
@@ -623,17 +622,13 @@ test(
     const mail = new Map();
     config.accountOrigin = 'https://shop.example.invalid';
     config.sendMail = async (_email, subject, body) => mail.set(subject, body);
-    const authenticator = new TOTP({ secret: new Secret({ size: 20 }) });
-    config.adminTotpSecret = authenticator.secret.base32;
     url = await listen();
 
-    const adminLogin = code => call('/session', { method: 'POST', body: { password, code } });
-    assert.equal((await call('/session')).data.requiresTotp, true);
-    assert.equal((await call('/session', { admin: true })).data.authenticated, false);
-    assert.equal((await adminLogin()).status, 401);
-    const code = authenticator.generate();
-    assert.equal((await adminLogin(code)).status, 200);
-    assert.equal((await adminLogin(code)).status, 401);
+    const adminLogin = supplied => call('/session', { method: 'POST', body: { password: supplied } });
+    assert.equal((await call('/session')).data.authenticated, false);
+    assert.equal((await call('/session', { admin: true })).data.authenticated, true);
+    assert.equal((await adminLogin('incorrect')).status, 401);
+    assert.equal((await adminLogin(password)).status, 200);
 
     const recoveryAccount = { ...customer, email: 'recovery@example.invalid' };
     const registered = await call('/customer/register', { method: 'POST', body: recoveryAccount });

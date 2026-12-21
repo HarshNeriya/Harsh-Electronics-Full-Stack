@@ -41,8 +41,8 @@ When `SMTP_USER` is an email address, the service sends one setup-check email to
 
 Render Free blocks outbound SMTP ports 25, 465 and 587. For HTTPS delivery, configure a verified Brevo sender and set `BREVO_API_KEY` and `BREVO_SENDER_EMAIL` in Render. Optionally set `BREVO_TEST_EMAIL` for the one-time setup check. Brevo takes precedence when both required values are present. Keep API keys in Render's environment settings.
 
-### Account recovery and admin 2FA
+### Account recovery and admin sign-in
 
 Password reset and email verification use the configured mail provider. Account links use `APP_ORIGIN` or Render's external service URL. Verification is shown on the customer account page. Existing customers can request a link there. Password reset invalidates earlier sessions and requires a fresh sign-in.
 
-To enable admin 2FA, generate a key in your private terminal with `node --input-type=module -e "import {Secret} from 'otpauth'; console.log(new Secret({size:20}).base32)"`. In your authenticator app, add a time-based account named Harsh Electronics and enter the generated key. Keep a copy in your password manager for recovery. Set the same value as `ADMIN_TOTP_SECRET` in the server environment and redeploy. Existing admin sessions will require a fresh sign-in. Rotate the environment secret and enroll the replacement key if the authenticator is lost.
+Admin sign-in uses the configured `ADMIN_PASSWORD`. The server no longer uses `ADMIN_TOTP_SECRET`; remove the unused variable from your hosting environment. Use a strong unique admin password and keep `SESSION_SECRET` private.

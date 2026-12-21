@@ -9,7 +9,6 @@ export default function AdminGate() {
 }
 function PrivateAdmin() {
   const [signedIn, setSignedIn] = useState(false);
-  const [requiresTotp, setRequiresTotp] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const request = useRef(null);
@@ -29,7 +28,6 @@ function PrivateAdmin() {
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
-        setRequiresTotp(data.requiresTotp);
         if (signedIn && !data.authenticated) expire();
         else if (data.authenticated) {
           setSignedIn(true);
@@ -124,12 +122,6 @@ function PrivateAdmin() {
             required
           />
         </label>
-        {requiresTotp && (
-          <label className="full">
-            Authenticator code
-            <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required />
-          </label>
-        )}
         {error && (
           <p role="alert" className="error full">
             {error}

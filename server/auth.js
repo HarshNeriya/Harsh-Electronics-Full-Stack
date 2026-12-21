@@ -1,7 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { rateLimit } from 'express-rate-limit';
-import { Secret, TOTP } from 'otpauth';
 
 const cookieName = 'he_admin';
 const lifetime = 8 * 60 * 60;
@@ -16,14 +15,8 @@ function equal(a, b) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export function adminAuth({ password, secret, secure, adminTotpSecret }, db) {
-  if (adminTotpSecret && !/^[A-Z2-7]{32}$/.test(adminTotpSecret)) {
-    throw new Error('ADMIN_TOTP_SECRET must be a 32-character Base32 key.');
-  }
-  const authenticator = adminTotpSecret
-    ? new TOTP({ secret: Secret.fromBase32(adminTotpSecret) })
-    : null;
-  const sessionSignature = expiry => mac(secret, JSON.stringify([expiry, password, adminTotpSecret || '']));
+export function adminAuth({ password, secret, secure }) {
+  const sessionSignature = expiry => mac(secret, JSON.stringify([expiry, password, '']));
   const cookieOptions = {
     httpOnly: true,
     sameSite: 'strict',
@@ -76,25 +69,6 @@ export function adminAuth({ password, secret, secure, adminTotpSecret }, db) {
         return res.status(401).json({ error: 'Incorrect admin password.' });
       }
 
-      if (authenticator) {
-        const token = req.body?.code;
-        const timestamp = Date.now();
-        const delta = typeof token === 'string' && /^\d{6}$/.test(token)
-          ? authenticator.validate({ token, timestamp, window: 1 })
-          : null;
-        if (delta === null) return res.status(401).json({ error: 'Enter a valid authenticator code.' });
-        const counter = Math.floor(timestamp / 30000) + delta;
-        try {
-          await db.collection('adminUsedCodes').insertOne({
-            _id: mac(secret, adminTotpSecret + ':' + counter),
-            expiresAt: new Date((counter + 2) * 30000),
-          });
-        } catch (error) {
-          if (error.code !== 11000) throw error;
-          return res.status(401).json({ error: 'That code was already used. Wait for a new code.' });
-        }
-      }
-
       const expiry = String(Date.now() + 1000 * lifetime);
       res
         .cookie(cookieName, expiry + '.' + sessionSignature(expiry), {
@@ -105,7 +79,7 @@ export function adminAuth({ password, secret, secure, adminTotpSecret }, db) {
     },
 
     session(req, res) {
-      res.json({ authenticated: authenticated(req), requiresTotp: Boolean(authenticator) });
+      res.json({ authenticated: authenticated(req) });
     },
 
     logout(_req, res) {
