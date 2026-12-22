@@ -151,6 +151,7 @@ function CustomerOrders() {
                 </li>
               ))}
             </ul>
+            <div className="account-order-progress">
             <ol className="order-timeline" aria-label="Order updates">
               {(order.statusHistory || []).map((event, index) => (
                 <li key={event.status + index}>
@@ -167,6 +168,7 @@ function CustomerOrders() {
                 </Link>
               </div>
             )}
+            </div>
           </div>
           <strong>{money(order.total)}</strong>
         </li>

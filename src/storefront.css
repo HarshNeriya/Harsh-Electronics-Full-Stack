@@ -542,12 +542,20 @@ body,:root[data-theme="dark"] body {color:var(--page-text)}
 }
 .order-timeline { list-style: none; padding: .5rem 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: .7rem; }
 .order-timeline li { border-inline-start: 3px solid var(--link); padding-inline-start: .6rem; display: grid; gap: .2rem; }
+.account-order-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: .65rem 1rem;
+}
+.account-order-progress .order-timeline {
+  flex: 1 1 13rem;
+  margin-block: 0;
+}
 .account-order-actions {
   display: flex;
-  justify-content: flex-end;
-  margin-block-start: .75rem;
-  padding-block-start: .75rem;
-  border-block-start: 1px solid var(--line);
+  margin-inline-start: auto;
+  padding-block-start: .5rem;
 }
 .account-invoice-link {
   display: inline-flex;
@@ -564,7 +572,6 @@ body,:root[data-theme="dark"] body {color:var(--page-text)}
   .customer-orders .account-order-detail { flex: 1 1 100%; }
   .customer-orders > li > strong { margin-inline-start: auto; }
   .customer-orders .order-timeline { gap: .6rem; }
-  .account-order-actions { margin-block-start: .5rem; padding-block-start: .75rem; }
 }
 
 .account-security { display: grid; gap: 1rem; max-width: 34rem; }
