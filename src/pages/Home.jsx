@@ -114,6 +114,7 @@ export default function Home() {
   return (
     <div className="wrap home">
       <HeroSlider />
+      <Categories />
       <StoreOffers />
       <nav className="store-paths" aria-label="Shop and repair shortcuts">
         {routes.map(([Icon, title, copy, to]) => (
@@ -130,7 +131,6 @@ export default function Home() {
         ))}
       </nav>
       <PartFinder />
-      <Categories />
       <div id="shop">
         <FeaturedProducts />
       </div>

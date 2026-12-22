@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FiCornerUpLeft, FiShield, FiStar, FiCheckCircle } from "react-icons/fi";
+import { FiCornerUpLeft, FiShield, FiStar, FiCheckCircle, FiCamera, FiX } from "react-icons/fi";
 import { backend, apiBaseUrl, apiError } from "../services/backend";
 import { readProductPhoto } from "../services/productPhoto";
 
@@ -13,6 +13,21 @@ export function ItemActions({ orderId, productId, entries, onSaved }) {
   const [kind, select] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [photo, setPhoto] = useState(null);
+  const [preview, setPreview] = useState("");
+  useEffect(() => {
+    if (!photo) return;
+    const url = URL.createObjectURL(photo);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo]);
+
+  function openAction(type) {
+    select(kind === type ? "" : type);
+    setPhoto(null);
+    setPreview("");
+    setError("");
+  }
   async function submit(event) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
@@ -22,12 +37,11 @@ export function ItemActions({ orderId, productId, entries, onSaved }) {
       const body = { kind, orderId, productId, detail: fields.get("detail") };
       if (kind === "Review") {
         body.rating = Number(fields.get("rating"));
-        const file = fields.get("photo");
-        if (file?.size) body.photo = await readProductPhoto(file);
+        if (photo) body.photo = await readProductPhoto(photo);
       }
       const { data } = await backend.post("/customer/item-feedback", body);
       onSaved(data);
-      select("");
+      openAction("");
     } catch (failure) {
       setError(failure.isAxiosError ? apiError(failure) : failure.message);
     } finally {
@@ -38,10 +52,11 @@ export function ItemActions({ orderId, productId, entries, onSaved }) {
     <div className="item-buttons">
       {actions.map(([type, label, Icon]) => {
         const saved = entries.find(entry => entry.kind === type);
-        return saved ? <span key={type} role="status">
+        return saved ? <span key={type} role="status" data-status={saved.status}>
+          <Icon aria-hidden="true" />
           {type === "Review" ? saved.rating + " ★ Reviewed" : type + " · " + saved.status}
         </span> : <button type="button" key={type} disabled={busy} aria-expanded={kind === type}
-          onClick={() => { select(kind === type ? "" : type); setError(""); }}>
+          onClick={() => openAction(type)}>
           <Icon aria-hidden="true" /> {label}
         </button>;
       })}
@@ -57,11 +72,26 @@ export function ItemActions({ orderId, productId, entries, onSaved }) {
       <label>{kind === "Review" ? "Your public review" : "Reason for " + kind.toLowerCase() + " request"}
         <textarea name="detail" required maxLength={800} rows={3} />
       </label>
-      {kind === "Review" && <label>Public product photo (optional, up to 2 MB)
-        <input type="file" accept="image/jpeg,image/png,image/webp" name="photo" />
-      </label>}
+      {kind === "Review" && (photo ? (
+        <div className="review-preview">
+          {preview && <img src={preview} alt="Selected review photo" />}
+          <span>{photo.name}</span>
+          <button type="button" className="icon-button" aria-label="Remove photo" disabled={busy}
+            onClick={() => { setPhoto(null); setPreview(""); setError(""); }}><FiX /></button>
+        </div>
+      ) : (
+        <label className="review-upload">
+          <FiCamera aria-hidden="true" />
+          <span>Add a public photo <small>Optional · JPG, PNG or WebP up to 2 MB</small></span>
+          <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy}
+            onChange={event => setPhoto(event.target.files[0] || null)} />
+        </label>
+      ))}
       {error && <p role="alert" className="error">{error}</p>}
-      <button className="button primary" disabled={busy}>{busy ? "Saving…" : kind === "Review" ? "Publish review" : "Submit request"}</button>
+      <div className="editor-actions">
+        <button type="button" className="text-button" disabled={busy} onClick={() => openAction("")}>Cancel</button>
+        <button className="button primary" disabled={busy}>{busy ? "Saving…" : kind === "Review" ? "Publish review" : "Submit request"}</button>
+      </div>
     </form>}
   </div>;
 }

@@ -56,6 +56,7 @@ export default function CardCarousel({ label, children, ...layout }) {
       )}
       <Swiper
         {...layout}
+        speed={reducedMotion ? 0 : 520}
         modules={[A11y, Autoplay]}
         rewind
         watchOverflow

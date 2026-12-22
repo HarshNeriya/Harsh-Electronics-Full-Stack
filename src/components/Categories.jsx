@@ -1,26 +1,39 @@
 import { Link } from "react-router-dom";
 import { useStore } from "../context/StoreContext";
-import Media from "./Media";
+import { SwiperSlide } from "swiper/react";
+import {
+  LuCable, LuCircuitBoard, LuComponent, LuCpu, LuLayoutGrid, LuLightbulb,
+  LuMemoryStick, LuMonitor, LuPlugZap, LuRadioTower, LuSpeaker, LuTv, LuMicrochip,
+} from "react-icons/lu";
+import CardCarousel from "./CardCarousel";
+
+const icons = {
+  "led-boards": LuCpu, "lcd-boards": LuCircuitBoard, backlights: LuLightbulb,
+  power: LuPlugZap, tcon: LuMemoryStick, panels: LuMonitor, universal: LuMicrochip,
+  remotes: LuRadioTower, speakers: LuSpeaker, mounts: LuTv, cables: LuCable, components: LuComponent,
+};
 export default function Categories() {
   const { categoryRows } = useStore();
   return (
-    <section id="categories" className="section">
+    <section id="categories" className="section catalog-rail">
       <div className="section-title">
         <h2>Shop by category</h2>
-        <Link to="/shop/">View all products</Link>
+        <Link to="/shop/">Shop all</Link>
       </div>
-      <div className="categories">
-        {categoryRows.map((c) => (
-          <Link
-            className="category-card"
-            key={c.id}
-            to={"/category/" + c.id + "/"}
-          >
-            <Media tile={c.image ?? 1} />
-            <strong>{c.name}</strong>
-          </Link>
-        ))}
-      </div>
+      <CardCarousel label="TV parts categories" slidesPerView={2.35} spaceBetween={12}
+        breakpoints={{ 500: { slidesPerView: 3.3 }, 740: { slidesPerView: 4.3 }, 1024: { slidesPerView: 6 } }}>
+        {categoryRows.map(({id, name}) => {
+          const Icon = icons[id] || LuLayoutGrid;
+          return (
+            <SwiperSlide key={id}>
+              <Link className="catalog-tile" to={"/category/" + id + "/"}>
+                <span><Icon aria-hidden="true" /></span>
+                {name}
+              </Link>
+            </SwiperSlide>
+          );
+        })}
+      </CardCarousel>
     </section>
   );
 }

@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { FiArrowUpRight, FiPause, FiPlay } from "react-icons/fi";
+import { FiArrowRight, FiArrowLeft, FiPause, FiPlay } from "react-icons/fi";
 import { Swiper, SwiperSlide } from "swiper/react";
-import { A11y, Autoplay, Navigation, Pagination } from "swiper/modules";
+import { A11y, Autoplay, EffectFade } from "swiper/modules";
 import "swiper/css";
-import "swiper/css/navigation";
-import "swiper/css/pagination";
+import "swiper/css/effect-fade";
+import "./HeroSlider.css";
 import partsImage from "../assets/banners/tv-parts-hero.jpg";
 import compatibilityImage from "../assets/banners/tv-compatibility-hero.jpg";
 import repairImage from "../assets/banners/tv-repair-hero.jpg";
@@ -15,7 +15,8 @@ const slides = [
   {
     theme: "parts",
     tag: "TV SPARE PARTS",
-    title: "Find the right part for your TV.",
+    title: "The right parts",
+    accent: "for your TV.",
     description:
       "Shop replacement main boards, power supplies and LED backlights.",
     image: partsImage,
@@ -26,30 +27,34 @@ const slides = [
   {
     theme: "compatibility",
     tag: "MODEL COMPATIBILITY",
-    title: "Match the part before you order.",
+    title: "Know your model?",
+    accent: "Find a match.",
     description:
-      "Enter your TV model or the number printed on the original board to narrow down compatible parts.",
+      "Search by TV model or the part number printed on your board.",
     image: compatibilityImage,
     alt: "Illustration of a technician inspecting the connectors on a television circuit board",
-    primary: ["Open the part finder", "/#part-finder"],
-    secondary: ["Browse the catalog", "/shop/"],
+    primary: ["Find my part", "/#part-finder"],
+    secondary: ["Shop all", "/shop/"],
   },
   {
     theme: "repair",
     tag: "TV REPAIR IN JODHPUR",
-    title: "Get your TV working again.",
+    title: "Bring your TV",
+    accent: "back to life.",
     description:
-      "Request a repair for your LED, LCD or Smart TV and tell us what went wrong.",
+      "Book a local technician for your LED, LCD or Smart TV in Jodhpur.",
     image: repairImage,
     alt: "Illustration of a technician examining an open television at a repair bench",
     primary: ["Book a repair", "/book-repair/"],
-    secondary: ["View repair services", "/services/"],
+    secondary: ["View services", "/services/"],
   },
 ];
 
 export default function HeroSlider() {
   const { banners } = useStore();
   const [swiper, setSwiper] = useState(null);
+  const [active, setActive] = useState(0);
+  const progress = useRef(null);
   const [reducedMotion, setReducedMotion] = useState(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
@@ -60,6 +65,7 @@ export default function HeroSlider() {
       ...slides[index % slides.length],
       id: banner.id,
       title: banner.name,
+      accent: "",
       description: banner.detail,
     }))
     .concat(slides.slice(banners.length));
@@ -85,23 +91,30 @@ export default function HeroSlider() {
   }, [swiper, paused, canRotate]);
 
   return (
-    <section className="hero" aria-label="Store highlights">
+    <section className="showcase" aria-label="Store highlights"
+      onFocusCapture={event => {
+        if (event.target.matches(":focus-visible") && !event.target.closest(".showcase-toggle")) setPaused(true);
+      }}>
       <Swiper
-        modules={[A11y, Autoplay, Navigation, Pagination]}
+        modules={[A11y, Autoplay, EffectFade]}
         onSwiper={setSwiper}
-        navigation
-        pagination={{ clickable: true }}
+        effect="fade"
+        fadeEffect={{ crossFade: true }}
+        onSlideChange={instance => {
+          setActive(instance.realIndex);
+          if (progress.current) progress.current.style.transform = "scaleX(0)";
+        }}
+        onAutoplayTimeLeft={(_, __, remaining) => {
+          if (progress.current) progress.current.style.transform = "scaleX(" + (1 - remaining) + ")";
+        }}
         autoplay={{
           delay: 6500,
           pauseOnMouseEnter: true,
           disableOnInteraction: false,
         }}
-        speed={reducedMotion ? 0 : 500}
+        speed={reducedMotion ? 0 : 650}
         rewind
         watchOverflow
-        onFocusCapture={(event) => {
-          if (event.target.closest(".hero-copy")) setPaused(true);
-        }}
       >
         {activeSlides.map(
           (
@@ -110,6 +123,7 @@ export default function HeroSlider() {
               theme,
               tag,
               title,
+              accent,
               description,
               image,
               alt,
@@ -121,23 +135,23 @@ export default function HeroSlider() {
             <SwiperSlide key={id ?? theme}>
               {({ isActive }) => (
                 <article
-                  className={"hero-slide hero-slide--" + theme}
+                  className={"showcase-scene scene-" + theme}
                   inert={!isActive}
                 >
-                  <div className="hero-copy">
+                  <div className="showcase-copy">
                     <span className="eyebrow">{tag}</span>
-                    {index === 0 ? <h1>{title}</h1> : <h2>{title}</h2>}
+                    {index === 0 ? <h1>{title} <span>{accent}</span></h1> : <h2>{title} <span>{accent}</span></h2>}
                     <p>{description}</p>
                     <div className="actions">
-                      <Link className="button hero-primary" to={primary[1]}>
-                        {primary[0]} <FiArrowUpRight aria-hidden="true" />
+                      <Link className="button showcase-action" to={primary[1]}>
+                        {primary[0]} <FiArrowRight aria-hidden="true" />
                       </Link>
-                      <Link className="button hero-secondary" to={secondary[1]}>
+                      <Link className="showcase-link" to={secondary[1]}>
                         {secondary[0]}
                       </Link>
                     </div>
                   </div>
-                  <div className="hero-media">
+                  <div className="showcase-photo">
                     <img
                       src={image}
                       alt={alt}
@@ -152,14 +166,17 @@ export default function HeroSlider() {
         )}
       </Swiper>
       {canRotate && (
-        <button
-          type="button"
-          className="slider-playback"
-          onClick={() => setPaused((value) => !value)}
-          aria-label={paused ? "Play slideshow" : "Pause slideshow"}
-        >
-          {paused ? <FiPlay /> : <FiPause />}
-        </button>
+        <div className="showcase-controls">
+          <button type="button" aria-label="Previous highlight" onClick={() => swiper?.slidePrev()}><FiArrowLeft /></button>
+          <button type="button" aria-label="Next highlight" onClick={() => swiper?.slideNext()}><FiArrowRight /></button>
+          <span className="showcase-count">{String(active + 1).padStart(2, "0")}</span>
+          <span className="showcase-meter" aria-hidden="true"><span ref={progress} /></span>
+          <span>{String(activeSlides.length).padStart(2, "0")}</span>
+          <button type="button" className="showcase-toggle" onClick={() => setPaused(!paused)}
+            aria-label={paused ? "Play slideshow" : "Pause slideshow"}>
+            {paused ? <FiPlay /> : <FiPause />}
+          </button>
+        </div>
       )}
     </section>
   );

@@ -8,6 +8,7 @@ import { whatsapp } from "../data/business";
 import { backend, backendEnabled, apiError } from "../services/backend";
 import PageTitle from "../components/PageTitle";
 import { ItemActions } from "../components/ItemFeedback";
+import Media from "../components/Media";
 
 const orderDate = new Intl.DateTimeFormat("en-IN", {
   dateStyle: "medium",
@@ -89,6 +90,21 @@ function AccountSecurity({ onSignOut }) {
   );
 }
 
+function OrderedProduct({ product, quantity }) {
+  const { products } = useStore();
+  const live = products.find(item => item.id === product.id);
+  const content = <>
+    {live ? <Media tile={live.image} src={live.imageUrl} /> : <FiPackage aria-hidden="true" />}
+    <span>
+      <strong>{product.name}</strong>
+      <small>{product.part && product.part + " · "}Qty {quantity}</small>
+    </span>
+  </>;
+  return live
+    ? <Link className="ordered-product" to={"/product/" + live.id + "/"}>{content}</Link>
+    : <div className="ordered-product">{content}</div>;
+}
+
 function CustomerOrders() {
   const [feedback, setFeedback] = useState([]);
   const [orders, setOrders] = useState(null);
@@ -135,23 +151,24 @@ function CustomerOrders() {
     {wins.map((win) => <p className="account-gift-notice" role="status" key={win.code}>
       🎁 You won {win.prize} in {win.code}. Contact Harsh Electronics to collect your prize.
     </p>)}
-    <ul className="records customer-orders" aria-label="Your orders">
+    <ul className="customer-orders" aria-label="Your orders">
       {orders.map((order) => (
         <li key={order.id}>
           <div className="account-order-detail">
-            <Link
-              className="text-button"
-              to={"/track-order/?id=" + encodeURIComponent(order.id)}
-            >
-              Order {order.id}
-            </Link>
-            <p>
-              {orderDate.format(new Date(order.date))} <span className="account-status">{order.status}</span>
-            </p>
+            <div className="purchase-heading">
+              <div>
+                <span className="account-status">{order.status}</span>
+                <small>{orderDate.format(new Date(order.date))}</small>
+                <strong>{money(order.total)}</strong>
+              </div>
+              <Link to={"/track-order/?id=" + encodeURIComponent(order.id)}>
+                Order {order.id} <FiArrowRight aria-hidden="true" />
+              </Link>
+            </div>
             <ul>
               {order.items.map(({ product, quantity }) => (
                 <li key={product.id}>
-                  {product.name} × {quantity}
+                  <OrderedProduct product={product} quantity={quantity} />
                   {order.status === "Delivered" && !order.paymentTestMode && (
                     <ItemActions orderId={order.id} productId={product.id}
                       entries={feedback.filter(entry => entry.orderId === order.id && entry.productId === product.id)}
@@ -164,6 +181,7 @@ function CustomerOrders() {
             <ol className="order-timeline" aria-label="Order updates">
               {(order.statusHistory || []).map((event, index) => (
                 <li key={event.status + index}>
+                  <FiCheck aria-hidden="true" />
                   <strong>{event.status}</strong>
                   <small>{orderDate.format(new Date(event.date))}</small>
                 </li>
@@ -179,7 +197,6 @@ function CustomerOrders() {
             )}
             </div>
           </div>
-          <strong>{money(order.total)}</strong>
         </li>
       ))}
     </ul>
