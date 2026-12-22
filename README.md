@@ -46,3 +46,7 @@ Render Free blocks outbound SMTP ports 25, 465 and 587. For HTTPS delivery, conf
 Password reset and email verification use the configured mail provider. Account links use `APP_ORIGIN` or Render's external service URL. Verification is shown on the customer account page. Existing customers can request a link there. Password reset invalidates earlier sessions and requires a fresh sign-in.
 
 Admin sign-in uses the configured `ADMIN_PASSWORD`. The server no longer uses `ADMIN_TOTP_SECRET`; remove the unused variable from your hosting environment. Use a strong unique admin password and keep `SESSION_SECRET` private.
+
+### Sales invoices without GST
+
+Confirmed orders receive a sales invoice snapshot in MongoDB. Customers can view their own invoices in Order history, and admins can open invoices from Orders. Use Print / Save PDF in the browser to export a copy. Test-payment and cancelled orders do not show an invoice. This format does not collect GST and is not a GST tax invoice. If your business must register for GST, consult your accountant before using this format for taxable sales.

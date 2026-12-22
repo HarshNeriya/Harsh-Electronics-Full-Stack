@@ -301,6 +301,25 @@ test(
     );
 
     const confirmed = statuses[0].status === 200 ? created : competing;
+    const invoicePath = '/customer/orders/' + confirmed.data.id + '/invoice';
+    assert.equal((await call(invoicePath, { customerCookie: '' })).status, 401);
+    const unrelated = await call('/customer/register', {
+      method: 'POST', body: { ...customer, email: 'invoice-other@example.invalid' },
+    });
+    const unrelatedCookie = unrelated.headers.get('set-cookie').split(';')[0];
+    assert.equal((await call(invoicePath, { customerCookie: unrelatedCookie })).status, 404);
+    const invoiceLogin = await call('/customer/session', {
+      method: 'POST', body: { email: 'checkout@example.invalid', password: customer.password },
+    });
+    assert.equal(invoiceLogin.status, 200);
+    const invoiceCookie = invoiceLogin.headers.get('set-cookie').split(';')[0];
+    const invoice = await call(invoicePath, { customerCookie: invoiceCookie });
+    assert.equal(invoice.status, 200);
+    assert.equal(invoice.data.total, confirmed.data.total);
+    assert.equal(invoice.data.number, 'HE-INV-' + confirmed.data.id.slice(3));
+    assert.equal(invoice.data.gst, undefined);
+    const adminInvoice = await call('/admin/orders/' + confirmed.data.id + '/invoice', { admin: true });
+    assert.deepEqual(adminInvoice.data, invoice.data);
     assert.equal(
       (await call('/catalog')).data.products.find(
         product => product.id === 'remote',

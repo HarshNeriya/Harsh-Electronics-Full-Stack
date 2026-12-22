@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
   FiActivity,
   FiBox,
@@ -515,6 +516,9 @@ function StatusList({ kind, rows, setRows, busy }) {
                         {row.gatewayPaymentId && ` · ${row.gatewayPaymentId}`}
                       </small>
                     ) : row.payment && <small>Payment preference: {row.payment}</small>}
+                    {kind === "Orders" && ["Confirmed", "Shipped", "Delivered"].includes(row.status) && !row.paymentTestMode && (
+                      <Link className="text-button" to={"/invoice/" + encodeURIComponent(row.id) + "?admin=1"}>View sales invoice</Link>
+                    )}
                   </details>
                 )}
               </span>

@@ -159,6 +159,9 @@ function CustomerOrders() {
                 </li>
               ))}
             </ol>
+            {["Confirmed", "Shipped", "Delivered"].includes(order.status) && !order.paymentTestMode && (
+              <Link className="button outline" to={"/invoice/" + encodeURIComponent(order.id)}>View sales invoice</Link>
+            )}
           </div>
           <strong>{money(order.total)}</strong>
         </li>

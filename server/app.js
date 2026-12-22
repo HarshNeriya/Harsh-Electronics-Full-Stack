@@ -16,6 +16,7 @@ import {
 } from './customerAuth.js';
 import * as schemas from './schemas.js';
 import { createRazorpay, PaymentGatewayError } from './razorpay.js';
+import { makeSalesInvoice, invoiceStatuses } from './salesInvoice.js';
 
 const noId = { projection: { _id: 0 } };
 const coupons = [{ code: 'HARSH10', percent: 10 }];
@@ -514,6 +515,32 @@ export function createApp(db, config) {
     });
   });
 
+  async function sendSalesInvoice(id, owner, res) {
+    if (!/^HE-[A-F0-9]{24}$/.test(id)) throw new HttpError(404, 'Order not found.');
+    const filter = { id, ...owner };
+    const order = await orders.findOne(filter);
+    if (!order) throw new HttpError(404, 'Order not found.');
+    if (!invoiceStatuses.includes(order.status) || order.paymentTestMode) {
+      throw new HttpError(409, 'Sales invoices are available for confirmed, non-test orders.');
+    }
+    if (order.salesInvoice) return res.json(order.salesInvoice);
+    // Support older confirmed orders. Concurrent requests retain the first issued copy.
+    const updated = await orders.findOneAndUpdate(
+      { ...filter, status: { $in: invoiceStatuses }, salesInvoice: { $exists: false } },
+      { $set: { salesInvoice: makeSalesInvoice(order, new Date().toISOString()) } },
+      { returnDocument: 'after' },
+    );
+    const current = updated || await orders.findOne({ ...filter, status: { $in: invoiceStatuses } });
+    if (!current?.salesInvoice) throw new HttpError(409, 'The order changed. Reload and try again.');
+    return res.json(current.salesInvoice);
+  }
+
+  app.get('/api/customer/orders/:id/invoice', async (req, res) => {
+    const customer = await findSessionCustomer(db, req);
+    if (!customer) throw new HttpError(401, 'Sign in to view your invoice.');
+    return sendSalesInvoice(req.params.id, { customerId: customer._id }, res);
+  });
+
   app.get('/api/orders/:id', async (req, res) => {
     const id = z.string().regex(/^HE-[A-F0-9]{24}$/).parse(req.params.id);
     const record = await orders.findOne(
@@ -566,6 +593,8 @@ export function createApp(db, config) {
 
   // Apply the admin guard before registering any private management routes.
   app.use('/api/admin', auth.guard);
+
+  app.get('/api/admin/orders/:id/invoice', (req, res) => sendSalesInvoice(req.params.id, {}, res));
 
   app.get('/api/admin/offers', async (_req, res) => {
     const rows = await offers.find({ deletedAt: { $exists: false } }).sort({ startsAt: -1 }).toArray();
@@ -819,7 +848,8 @@ export function createApp(db, config) {
               session.withTransaction(async () => {
                 const update = await orders.updateOne(
                   { id, status: order.status },
-                  { $set: { status, updatedAt, stockReserved: reserve },
+                  { $set: { status, updatedAt, stockReserved: reserve,
+                    ...(reserve && !order.paymentTestMode && { salesInvoice: makeSalesInvoice(order, updatedAt) }) },
                     $push: { statusHistory: { status, date: updatedAt } } },
                   { session },
                 );

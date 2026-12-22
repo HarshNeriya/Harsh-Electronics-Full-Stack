@@ -17,6 +17,7 @@ const About = lazy(() => import("./pages/About"));
 const Contact = lazy(() => import("./pages/Contact"));
 const Login = lazy(() => import("./pages/Login"));
 const Admin = lazy(() => import("./admin/AdminGate"));
+const SalesInvoice = lazy(() => import("./pages/SalesInvoice"));
 import { useStore } from "./context/StoreContext";
 const pageNames = {
   shop: "Shop",
@@ -38,6 +39,7 @@ const pageNames = {
   terms: "Terms",
   admin: "Admin dashboard",
   product: "Product details",
+  invoice: "Sales invoice",
   category: "Category",
 };
 export default function App() {
@@ -103,6 +105,7 @@ export default function App() {
             />
             <Route path="/account" element={<Account />} />
             <Route path="/orders" element={<Account history />} />
+            <Route path="/invoice/:id" element={<SalesInvoice />} />
             <Route path="/track-order" element={<TrackOrder />} />
             <Route path="/privacy" element={<Policy kind="privacy" />} />
             <Route path="/returns" element={<Policy kind="returns" />} />
