@@ -544,7 +544,10 @@ body,:root[data-theme="dark"] body {color:var(--page-text)}
 .order-timeline li { border-inline-start: 3px solid var(--link); padding-inline-start: .6rem; display: grid; gap: .2rem; }
 .account-order-actions {
   display: flex;
+  justify-content: flex-end;
   margin-block-start: .75rem;
+  padding-block-start: .75rem;
+  border-block-start: 1px solid var(--line);
 }
 .account-invoice-link {
   display: inline-flex;
