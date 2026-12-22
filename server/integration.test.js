@@ -320,6 +320,33 @@ test(
     assert.equal(invoice.data.gst, undefined);
     const adminInvoice = await call('/admin/orders/' + confirmed.data.id + '/invoice', { admin: true });
     assert.deepEqual(adminInvoice.data, invoice.data);
+    const itemPath = '/customer/item-feedback';
+    const itemBody = { orderId: confirmed.data.id, productId: 'remote', kind: 'Return', detail: 'Incorrect fit' };
+    const submitItem = (body, customerCookie = invoiceCookie) =>
+      call(itemPath, { method: 'POST', customerCookie, body });
+    assert.equal((await submitItem(itemBody)).status, 403);
+    const deliveredId = 'HE-' + randomUUID().replaceAll('-', '').slice(0, 24).toUpperCase();
+    await db.collection('orders').insertOne({
+      ...savedOrder, _id: new ObjectId(), id: deliveredId, requestId: randomUUID(), status: 'Delivered',
+    });
+    itemBody.orderId = deliveredId;
+    assert.equal((await submitItem(itemBody, unrelatedCookie)).status, 403);
+    const request = await submitItem(itemBody);
+    assert.equal(request.status, 201);
+    assert.equal((await submitItem(itemBody)).status, 409);
+    assert.equal((await submitItem({ ...itemBody, kind: 'Warranty' })).status, 201);
+    const decision = '/admin/item-feedback/' + request.data._id;
+    assert.equal((await call(decision, { method: 'PATCH', admin: true, body: { status: 'Approved' } })).status, 200);
+    const historyFeedback = (await call('/customer/orders', { customerCookie: invoiceCookie })).data.feedback;
+    assert.equal(historyFeedback.find(entry => entry.kind === 'Return').status, 'Approved');
+    const review = await submitItem({ ...itemBody, kind: 'Review', rating: 4,
+      photo: { type: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=' } });
+    assert.equal(review.status, 201);
+    const publicReview = (await call('/products/remote/reviews')).data[0];
+    assert.equal(publicReview.orderId, undefined);
+    assert.equal(publicReview.hasPhoto, true);
+    assert.equal((await fetch(url + '/reviews/' + publicReview._id + '/photo')).status, 200);
+    await db.collection('orders').deleteOne({ id: deliveredId });
     assert.equal(
       (await call('/catalog')).data.products.find(
         product => product.id === 'remote',

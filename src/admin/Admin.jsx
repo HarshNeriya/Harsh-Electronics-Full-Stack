@@ -17,6 +17,7 @@ import { newReference } from "../services/demoApi";
 import PageTitle from "../components/PageTitle";
 import useAdminRecords from "./useAdminRecords";
 import AdminOffers from "./AdminOffers";
+import { FeedbackList } from "../components/ItemFeedback";
 import { backendEnabled } from "../services/backend";
 import { productPhotoUrl, readProductPhoto } from "../services/productPhoto";
 
@@ -710,7 +711,7 @@ export default function Admin({ onExpired }) {
         <nav className="panel admin-nav" aria-label="Admin sections">
           {sections
             .filter((name) => !backendEnabled || name !== "Coupons")
-            .concat(backendEnabled ? ["Offers"] : [])
+            .concat(backendEnabled ? ["Offers", "Returns & warranty"] : [])
             .map((name) => (
               <button
                 key={name}
@@ -740,6 +741,8 @@ export default function Admin({ onExpired }) {
               brandRows={brandRows}
               busy={busy}
             />
+          ) : backendEnabled && ["Reviews", "Returns & warranty"].includes(section) ? (
+            <FeedbackList key={section} reviews={section === "Reviews"} />
           ) : section === "Offers" ? (
             <AdminOffers onExpired={onExpired} />
           ) : section === "Orders" ? (

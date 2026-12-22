@@ -10,7 +10,7 @@ import {
   FiUser,
 } from "react-icons/fi";
 import { useStore } from "../context/StoreContext";
-import { searchProducts } from "../data/productSearch";
+import { normalizeIdentifier, searchProducts } from "../data/productSearch";
 import { money } from "../data/catalog";
 import Navbar from "./Navbar";
 import Media from "./Media";
@@ -50,6 +50,16 @@ export default function Header() {
   const [active, setActive] = useState(-1);
   const navigate = useNavigate();
   const term = query.trim();
+  const lookup = normalizeIdentifier(term);
+  function matchLabel(product) {
+    if (!lookup) return null;
+    for (const field of ["part", "model"]) {
+      const code = normalizeIdentifier(product[field]);
+      if (code && (lookup === code || lookup === normalizeIdentifier(product.brand) + code))
+        return field === "part" ? "Exact part match" : "Exact TV model";
+    }
+    return null;
+  }
   const matches =
     focused && term
       ? searchProducts(
@@ -178,6 +188,7 @@ export default function Header() {
                     >
                       <Media tile={product.image} src={product.imageUrl} />
                       <span>
+                        {matchLabel(product) && <span className="match-badge">{matchLabel(product)}</span>}
                         {product.name}
                         <small>
                           {product.part} · {product.model}

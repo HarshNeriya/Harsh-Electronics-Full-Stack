@@ -11,6 +11,8 @@ import Media from "../components/Media";
 import ProductCard, { Price } from "../components/ProductCard";
 import ProductActions from "../components/ProductActions";
 import { NotFound } from "./Support";
+import { FeedbackList } from "../components/ItemFeedback";
+import { backendEnabled } from "../services/backend";
 function Detail({ product: p }) {
   const { products } = useStore();
   const [slide, setSlide] = useState(0);
@@ -174,11 +176,7 @@ function Detail({ product: p }) {
           </p>
         </article>
         <article>
-          <h2>Customer reviews</h2>
-          <p>
-            This product has a sample catalog rating. Verified product reviews
-            are pending.
-          </p>
+          {backendEnabled ? <FeedbackList key={p.id} reviews productId={p.id} /> : <p>Sample catalog rating</p>}
         </article>
       </div>
       <section className="section">

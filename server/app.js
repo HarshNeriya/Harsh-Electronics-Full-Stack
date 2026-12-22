@@ -76,6 +76,8 @@ export async function initialize(db) {
 
   await Promise.all([
     initializeCustomerAuth(db),
+    db.collection('itemFeedback').createIndex({ orderId: 1, productId: 1, kind: 1 }, { unique: true }),
+    db.collection('itemFeedback').createIndex({ productId: 1, kind: 1, createdAt: -1 }),
     db.collection('offers').createIndex({ enabled: 1, endsAt: 1 }),
     products.createIndex({ id: 1 }, { unique: true }),
     products.createIndex({ name: 1 }),
@@ -274,6 +276,9 @@ export function createApp(db, config) {
   const smallJson = express.json({ limit: '128kb' });
   const photoJson = express.json({ limit: '3mb' });
   app.use('/api', (req, res, next) => {
+    if (req.method === 'POST' && req.path === '/customer/item-feedback') {
+      return photoJson(req, res, next);
+    }
     if (req.method === 'PUT' && /^\/admin\/products\/[^/]+\/?$/.test(req.path)) {
       return auth.guard(req, res, () => photoJson(req, res, next));
     }
@@ -479,6 +484,59 @@ export function createApp(db, config) {
     return res.status(record.gatewayPaymentId ? 200 : 202).json(publicOrder(record));
   });
 
+  const feedback = db.collection('itemFeedback');
+  app.post('/api/customer/item-feedback', submissions, async (req, res) => {
+    const customer = await findSessionCustomer(db, req);
+    if (!customer) throw new HttpError(401, 'Sign in again to continue.');
+    const input = z.object({
+      orderId: z.string().regex(/^HE-[A-F0-9]{24}$/),
+      productId: schemas.slug,
+      kind: z.enum(['Return', 'Warranty', 'Review']),
+      detail: z.string().trim().min(1).max(800),
+    }).parse(req.body);
+    const order = await orders.findOne({
+      id: input.orderId, customerId: customer._id, status: 'Delivered',
+      paymentTestMode: { $ne: true }, 'items.product.id': input.productId,
+    });
+    if (!order) throw new HttpError(403, 'Select a delivered item from your orders.');
+    const item = order.items.find(item => item.product.id === input.productId);
+    const entry = {
+      ...input, productName: item.product.name, createdAt: new Date().toISOString(),
+      _id: randomBytes(16).toString('hex'),
+    };
+    if (input.kind === 'Review') {
+      entry.rating = z.number().int().min(1).max(5).parse(req.body.rating);
+      if (req.body.photo) {
+        entry.photo = schemas.productPhoto.parse(req.body.photo);
+        entry.hasPhoto = true;
+      }
+    } else {
+      entry.status = 'Pending';
+    }
+    try {
+      await feedback.insertOne(entry);
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+      throw new HttpError(409, 'Already submitted. Refresh your orders to see the update.');
+    }
+    const { photo, ...saved } = entry;
+    res.status(201).json(saved);
+  });
+
+  app.get('/api/products/:id/reviews', async (req, res) => {
+    const productId = schemas.slug.parse(req.params.id);
+    const reviews = await feedback.find({ productId, kind: 'Review' }, {
+      projection: { rating: 1, detail: 1, createdAt: 1, hasPhoto: 1 },
+    }).sort({ createdAt: -1 }).toArray();
+    res.json(reviews);
+  });
+
+  app.get('/api/reviews/:id/photo', async (req, res) => {
+    const review = await feedback.findOne({ _id: req.params.id, kind: 'Review' });
+    if (!review?.photo) throw new HttpError(404, 'Photo unavailable.');
+    res.type(review.photo.type).send(Buffer.from(review.photo.data, 'base64'));
+  });
+
   app.get('/api/customer/orders', async (req, res) => {
     const customer = await findSessionCustomer(db, req);
     if (!customer) throw new HttpError(401, 'Sign in to see your order history.');
@@ -511,6 +569,7 @@ export function createApp(db, config) {
     const wins = await offers.find({ 'winner.orderId': { $in: orderIds } }).toArray();
     res.json({
       orders: records.map(publicOrder),
+      feedback: await feedback.find({ orderId: { $in: orderIds } }, { projection: { photo: 0 } }).toArray(),
       wins: wins.map(offer => ({ code: offer._id, prize: offer.prize || offer.title, selectedAt: offer.winner.selectedAt })),
     });
   });
@@ -593,6 +652,18 @@ export function createApp(db, config) {
 
   // Apply the admin guard before registering any private management routes.
   app.use('/api/admin', auth.guard);
+  app.get('/api/admin/item-feedback', async (_req, res) => {
+    res.json(await feedback.find({}, { projection: { photo: 0 } }).sort({ createdAt: -1 }).toArray());
+  });
+  app.patch('/api/admin/item-feedback/:id', async (req, res) => {
+    const status = z.enum(['Approved', 'Declined', 'Completed']).parse(req.body.status);
+    const result = await feedback.updateOne({
+      _id: req.params.id, kind: { $in: ['Return', 'Warranty'] },
+      status: status === 'Completed' ? 'Approved' : 'Pending',
+    }, { $set: { status } });
+    if (!result.matchedCount) throw new HttpError(409, 'Request changed. Refresh and try again.');
+    res.json({ status });
+  });
 
   app.delete('/api/admin/orders/:id/shipment', async (req, res) => {
     const id = z.string().regex(/^HE-[A-F0-9]{24}$/).parse(req.params.id);

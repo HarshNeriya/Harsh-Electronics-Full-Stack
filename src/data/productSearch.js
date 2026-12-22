@@ -34,14 +34,18 @@ export function searchProducts(
         .join(" ")
         .toLowerCase();
       let score = 0;
-      if (identifier && identifiers.includes(identifier)) score = 4;
+      const brand = normalizeIdentifier(product.brand);
+      const brandedMatch = brand && identifier.startsWith(brand) &&
+        identifiers.some(value => value && brand + value === identifier);
+      if (identifier && (identifiers.includes(identifier) || brandedMatch)) score = 4;
       else if (
         identifier &&
         identifiers.some((value) => value.startsWith(identifier))
       )
         score = 3;
       else if (description.includes(term)) score = 2;
-      else if (words.every((word) => description.includes(word))) score = 1;
+      else if (words.every(word => description.includes(word) ||
+        identifiers.some(value => matchesIdentifier(value, word)))) score = 1;
       else if (
         identifier &&
         identifiers.some((value) => value.includes(identifier))

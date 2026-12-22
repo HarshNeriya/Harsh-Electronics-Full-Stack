@@ -7,6 +7,7 @@ import { money } from "../data/catalog";
 import { whatsapp } from "../data/business";
 import { backend, backendEnabled, apiError } from "../services/backend";
 import PageTitle from "../components/PageTitle";
+import { ItemActions } from "../components/ItemFeedback";
 
 const orderDate = new Intl.DateTimeFormat("en-IN", {
   dateStyle: "medium",
@@ -89,6 +90,7 @@ function AccountSecurity({ onSignOut }) {
 }
 
 function CustomerOrders() {
+  const [feedback, setFeedback] = useState([]);
   const [orders, setOrders] = useState(null);
   const [wins, setWins] = useState([]);
   const [error, setError] = useState("");
@@ -100,6 +102,7 @@ function CustomerOrders() {
       .then(({ data }) => {
         if (!controller.signal.aborted) {
           setOrders(data.orders);
+          setFeedback(data.feedback || []);
           setWins(data.wins || []);
         }
       })
@@ -149,6 +152,11 @@ function CustomerOrders() {
               {order.items.map(({ product, quantity }) => (
                 <li key={product.id}>
                   {product.name} × {quantity}
+                  {order.status === "Delivered" && !order.paymentTestMode && (
+                    <ItemActions orderId={order.id} productId={product.id}
+                      entries={feedback.filter(entry => entry.orderId === order.id && entry.productId === product.id)}
+                      onSaved={entry => setFeedback(old => [...old, entry])} />
+                  )}
                 </li>
               ))}
             </ul>
