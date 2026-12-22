@@ -465,6 +465,10 @@ function ShipmentForm({ order, saveShipment, busy }) {
         <label className="full">Courier tracking link<input name="trackingUrl" type="url" maxLength={2048} required
           placeholder="https://" defaultValue={order.shipment?.trackingUrl} /></label>
         <button className="button primary full" disabled={busy}>Save tracking</button>
+        {order.shipment && (
+          <button type="button" className="button outline full" disabled={busy}
+            onClick={() => saveShipment(order.id, null)}>Remove courier tracking</button>
+        )}
       </form>
     </details>
   );

@@ -594,6 +594,13 @@ export function createApp(db, config) {
   // Apply the admin guard before registering any private management routes.
   app.use('/api/admin', auth.guard);
 
+  app.delete('/api/admin/orders/:id/shipment', async (req, res) => {
+    const id = z.string().regex(/^HE-[A-F0-9]{24}$/).parse(req.params.id);
+    const result = await orders.updateOne({ id }, { $unset: { shipment: '' } });
+    if (!result.matchedCount) throw new HttpError(404, 'Order not found.');
+    res.status(204).end();
+  });
+
   app.put('/api/admin/orders/:id/shipment', async (req, res) => {
     const id = z.string().regex(/^HE-[A-F0-9]{24}$/).parse(req.params.id);
     const shipment = z.object({
