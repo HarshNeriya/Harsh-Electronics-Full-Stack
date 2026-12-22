@@ -325,8 +325,10 @@ function ShipmentTimeline({ order }) {
               <li key={status} data-stage={index < current ? "done" : index === current ? "current" : "pending"}
                 aria-current={index === current ? "step" : undefined}>
                 <span className="shipment-icon" aria-hidden="true">{index < current ? <FiCheck /> : <Icon />}</span>
-                <strong>{label}</strong>
-                <small>{index < current ? "Complete" : index === current ? "Current status" : "Pending"}</small>
+                <div className="shipment-step-copy">
+                  <strong>{label}</strong>
+                  <small>{index < current ? "Complete" : index === current ? "Current status" : "Pending"}</small>
+                </div>
               </li>
             ))}
           </ol>
@@ -359,6 +361,7 @@ export function TrackOrder() {
   const order = backendEnabled ? remote : orders.find((x) => x.id === id);
   return (
     <div className="wrap tracking-page">
+      <div className="tracking-hero">
       <PageTitle
         title="Track order"
         description={
@@ -369,7 +372,7 @@ export function TrackOrder() {
       />
       <div className="panel tracking-search">
         <form
-          className="form-grid"
+          className="tracking-form"
           onSubmit={(e) => {
             e.preventDefault();
             setParams({ id: input.trim().toUpperCase() });
@@ -384,7 +387,7 @@ export function TrackOrder() {
               placeholder="HE-XXXXXXXX"
             />
           </label>
-          <button className="button primary full"><FiSearch aria-hidden="true" /> Track order</button>
+          <button className="button primary"><FiSearch aria-hidden="true" /> Track order</button>
         </form>
         {id && !order && (
           <p role="status">
@@ -401,6 +404,7 @@ export function TrackOrder() {
         >
           Get order help
         </a>
+      </div>
       </div>
       {order && <ShipmentTimeline key={order.id + order.status} order={order} />}
     </div>
