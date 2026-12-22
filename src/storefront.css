@@ -567,6 +567,33 @@ body,:root[data-theme="dark"] body {color:var(--page-text)}
   border-radius: .7rem;
 }
 .account-invoice-link svg { flex: none; }
+.tracking-page { max-width: 940px; }
+.tracking-search { display: grid; gap: 1rem; }
+.tracking-search > a { justify-self: start; }
+.shipment-result {
+  margin-block: 1.25rem 2rem;
+  border-block-start: 4px solid var(--link);
+  animation: shipment-enter .4s ease-out both;
+}
+.shipment-header { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: .65rem; }
+.shipment-header h2, .shipment-reference { margin: 0; }
+.shipment-reference { color: var(--muted); overflow-wrap: anywhere; }
+.shipment-status { padding: .35rem .75rem; border-radius: 1rem; background: var(--tint); color: var(--link); }
+.shipment-detail { color: var(--muted); }
+.shipment-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; list-style: none; padding: 0; margin: 1.25rem 0 0; }
+.shipment-steps li { display: grid; justify-items: start; gap: .3rem; padding: .8rem; border: 1px solid var(--line); border-radius: .8rem; }
+.shipment-steps li[data-stage="current"] { border-color: var(--link); background: var(--tint); }
+.shipment-icon { display: grid; place-items: center; width: 2.3rem; height: 2.3rem; border-radius: 50%; background: var(--tint); color: var(--link); }
+.shipment-steps li[data-stage="current"] .shipment-icon { animation: shipment-marker .7s ease-out; outline: 2px solid var(--link); outline-offset: 2px; }
+.shipment-steps small { color: var(--muted); }
+@keyframes shipment-enter { from { opacity: 0; transform: translateY(.6rem); } to { opacity: 1; transform: translateY(0); } }
+@keyframes shipment-marker { 50% { transform: scale(1.15); } }
+@media (max-width: 560px) {
+  .shipment-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shipment-result, .shipment-steps li[data-stage="current"] .shipment-icon { animation: none; }
+}
 @media screen and (max-width: 700px) {
   .customer-orders > li { flex-wrap: wrap; gap: .75rem; }
   .customer-orders .account-order-detail { flex: 1 1 100%; }

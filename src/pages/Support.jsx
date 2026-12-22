@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { FiArrowRight, FiFileText, FiLock, FiLogOut, FiPackage, FiSearch, FiShield, FiUser } from "react-icons/fi";
+import { FiCheck, FiClipboard, FiTruck, FiHome } from "react-icons/fi";
 import { useStore } from "../context/StoreContext";
 import { money } from "../data/catalog";
 import { whatsapp } from "../data/business";
@@ -290,6 +291,43 @@ export function Account({ history = false }) {
   );
 }
 
+const shippingSteps = [
+  { status: "Order requested", label: "Order placed", icon: FiClipboard, detail: "Your order request has been received." },
+  { status: "Confirmed", label: "Confirmed", icon: FiPackage, detail: "Your order is being prepared for dispatch." },
+  { status: "Shipped", label: "Shipped", icon: FiTruck, detail: "Your order has been dispatched." },
+  { status: "Delivered", label: "Delivered", icon: FiHome, detail: "Your order is marked as delivered." },
+];
+
+function ShipmentTimeline({ order }) {
+  const current = shippingSteps.findIndex((step) => step.status === order.status);
+  return (
+    <section className="panel shipment-result" aria-labelledby="shipment-title">
+      <header className="shipment-header">
+        <div>
+          <h2 id="shipment-title">Shipment progress</h2>
+          <p className="shipment-reference">{order.id}</p>
+        </div>
+        <strong className="shipment-status">{order.status}</strong>
+      </header>
+      {current >= 0 && (
+        <>
+          <p className="shipment-detail">{shippingSteps[current].detail}</p>
+          <ol className="shipment-steps" aria-label="Shipping milestones">
+            {shippingSteps.map(({ status, label, icon: Icon }, index) => (
+              <li key={status} data-stage={index < current ? "done" : index === current ? "current" : "pending"}
+                aria-current={index === current ? "step" : undefined}>
+                <span className="shipment-icon" aria-hidden="true">{index < current ? <FiCheck /> : <Icon />}</span>
+                <strong>{label}</strong>
+                <small>{index < current ? "Complete" : index === current ? "Current status" : "Pending"}</small>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function TrackOrder() {
   const [params, setParams] = useSearchParams();
   const [input, setInput] = useState(params.get("id") || "");
@@ -312,7 +350,7 @@ export function TrackOrder() {
   }, [id]);
   const order = backendEnabled ? remote : orders.find((x) => x.id === id);
   return (
-    <div className="wrap">
+    <div className="wrap tracking-page">
       <PageTitle
         title="Track order"
         description={
@@ -321,7 +359,7 @@ export function TrackOrder() {
             : "Look up a demo order created in this browser."
         }
       />
-      <div className="panel narrow">
+      <div className="panel tracking-search">
         <form
           className="form-grid"
           onSubmit={(e) => {
@@ -338,18 +376,11 @@ export function TrackOrder() {
               placeholder="HE-XXXXXXXX"
             />
           </label>
-          <button className="button primary full">Track order</button>
+          <button className="button primary full"><FiSearch aria-hidden="true" /> Track order</button>
         </form>
-        {id && (
+        {id && !order && (
           <p role="status">
-            {order
-              ? order.id +
-                " · " +
-                order.status +
-                (backendEnabled ? "" : " · " + money(order.total))
-              : backendEnabled
-                ? error || "Checking order…"
-                : "No demo order matches that reference."}
+            {backendEnabled ? error || "Checking order…" : "No demo order matches that reference."}
           </p>
         )}
         <a
@@ -360,9 +391,10 @@ export function TrackOrder() {
           target="_blank"
           rel="noreferrer"
         >
-          Ask about a real order
+          Get order help
         </a>
       </div>
+      {order && <ShipmentTimeline key={order.id + order.status} order={order} />}
     </div>
   );
 }
