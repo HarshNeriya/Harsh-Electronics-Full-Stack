@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { FiArrowRight, FiLock, FiLogOut, FiPackage, FiSearch, FiShield, FiUser } from "react-icons/fi";
+import { FiArrowRight, FiFileText, FiLock, FiLogOut, FiPackage, FiSearch, FiShield, FiUser } from "react-icons/fi";
 import { useStore } from "../context/StoreContext";
 import { money } from "../data/catalog";
 import { whatsapp } from "../data/business";
@@ -160,7 +160,13 @@ function CustomerOrders() {
               ))}
             </ol>
             {["Confirmed", "Shipped", "Delivered"].includes(order.status) && !order.paymentTestMode && (
-              <Link className="button outline" to={"/invoice/" + encodeURIComponent(order.id)}>View sales invoice</Link>
+              <div className="account-order-actions">
+                <Link className="button primary account-invoice-link" to={"/invoice/" + encodeURIComponent(order.id)}>
+                  <FiFileText aria-hidden="true" />
+                  <span>View sales invoice</span>
+                  <FiArrowRight aria-hidden="true" />
+                </Link>
+              </div>
             )}
           </div>
           <strong>{money(order.total)}</strong>

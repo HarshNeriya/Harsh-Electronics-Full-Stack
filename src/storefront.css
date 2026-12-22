@@ -324,7 +324,7 @@ body,:root[data-theme="dark"] body {color:var(--page-text)}
 .customer-orders>li {align-items:flex-start;justify-content:space-between}
 .customer-orders>li>div {min-width:0;overflow-wrap:anywhere}
 .customer-orders>li>strong {white-space:nowrap}
-.customer-orders>li a {padding:0}
+.customer-orders>li>a, .customer-orders .account-order-detail>a {padding:0}
 .customer-orders>li ul {padding-left:18px;margin-top:5px}
 .customer-orders>li ul>li {display:list-item;padding:0;margin:0;border:0;background:transparent}
 .admin-layout {gap:18px}
@@ -542,6 +542,21 @@ body,:root[data-theme="dark"] body {color:var(--page-text)}
 }
 .order-timeline { list-style: none; padding: .5rem 0; display: flex; flex-wrap: wrap; gap: .7rem; }
 .order-timeline li { border-inline-start: 3px solid var(--link); padding-inline-start: .6rem; display: grid; gap: .2rem; }
+.account-order-actions {
+  margin-block-start: .75rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--line);
+}
+.account-invoice-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .65rem;
+  min-height: 44px;
+  padding: .6rem .95rem;
+  border-radius: .7rem;
+}
+.account-invoice-link svg { flex: none; }
 
 .account-security { display: grid; gap: 1rem; max-width: 34rem; }
 .account-security h2 { display: flex; align-items: center; gap: .65rem; margin: 0; }
