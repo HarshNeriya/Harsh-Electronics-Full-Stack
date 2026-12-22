@@ -156,18 +156,17 @@ function CustomerOrders() {
                 <li key={event.status + index}>
                   <strong>{event.status}</strong>
                   <small>{orderDate.format(new Date(event.date))}</small>
+                  {index === 0 && ["Confirmed", "Shipped", "Delivered"].includes(order.status) && !order.paymentTestMode && (
+                    <div className="account-order-actions">
+                      <Link className="button primary account-invoice-link" to={"/invoice/" + encodeURIComponent(order.id)}>
+                        <FiFileText aria-hidden="true" />
+                        <span>View sales invoice</span>
+                      </Link>
+                    </div>
+                  )}
                 </li>
               ))}
             </ol>
-            {["Confirmed", "Shipped", "Delivered"].includes(order.status) && !order.paymentTestMode && (
-              <div className="account-order-actions">
-                <Link className="button primary account-invoice-link" to={"/invoice/" + encodeURIComponent(order.id)}>
-                  <FiFileText aria-hidden="true" />
-                  <span>View sales invoice</span>
-                  <FiArrowRight aria-hidden="true" />
-                </Link>
-              </div>
-            )}
           </div>
           <strong>{money(order.total)}</strong>
         </li>
