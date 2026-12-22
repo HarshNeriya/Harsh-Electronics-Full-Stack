@@ -371,6 +371,14 @@ test(
     const tracked = await call('/orders/' + confirmed.data.id);
     assert.deepEqual(Object.keys(tracked.data).sort(), ['date', 'id', 'status']);
     assert.equal(tracked.data.status, 'Cancelled');
+    const shipmentPath = '/admin/orders/' + confirmed.data.id + '/shipment';
+    const shipment = { courier: 'Example Courier', awb: 'TEST-1234', trackingUrl: 'https://courier.example.invalid/track/TEST-1234' };
+    assert.equal((await call(shipmentPath, { method: 'PUT', body: shipment })).status, 401);
+    assert.equal((await call(shipmentPath, {
+      method: 'PUT', admin: true, body: { ...shipment, trackingUrl: 'javascript:alert(1)' },
+    })).status, 400);
+    assert.equal((await call(shipmentPath, { method: 'PUT', admin: true, body: shipment })).status, 200);
+    assert.deepEqual((await call('/orders/' + confirmed.data.id)).data, { ...tracked.data, shipment });
 
     const firstCustomer = await call('/customer/session', {
       method: 'POST',

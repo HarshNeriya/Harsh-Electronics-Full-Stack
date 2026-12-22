@@ -149,6 +149,13 @@ export default function useAdminRecords(onExpired) {
     setBrands: (change) => persistSetting("brands", store.brandRows, change),
     setBanners: (change) => persistSetting("banners", store.banners, change),
     setOrders: (change) => persistStatus("orders", "orders", change),
+    saveShipment: (id, fields) => run(async () => {
+      const { data: shipment } = await backend.put("/admin/orders/" + encodeURIComponent(id) + "/shipment", fields);
+      setRecords((current) => ({
+        ...current,
+        orders: current.orders.map((order) => order.id === id ? { ...order, shipment } : order),
+      }));
+    }),
     setBookings: (change) => persistStatus("bookings", "repairs", change),
   };
 }

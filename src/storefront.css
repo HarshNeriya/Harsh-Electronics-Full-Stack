@@ -580,6 +580,21 @@ body,:root[data-theme="dark"] body {color:var(--page-text)}
 .shipment-reference { color: var(--muted); overflow-wrap: anywhere; }
 .shipment-status { padding: .35rem .75rem; border-radius: 1rem; background: var(--tint); color: var(--link); }
 .shipment-detail { color: var(--muted); }
+.shipment-courier {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-block: 1rem;
+  padding: .9rem;
+  border-radius: .8rem;
+  background: var(--tint);
+  overflow-wrap: anywhere;
+}
+.shipment-courier p { margin: .2rem 0 0; }
+.admin-shipment { margin-block-start: .65rem; }
+.admin-shipment form { margin-block-start: .65rem; }
 .shipment-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; list-style: none; padding: 0; margin: 1.25rem 0 0; }
 .shipment-steps li { display: grid; justify-items: start; gap: .3rem; padding: .8rem; border: 1px solid var(--line); border-radius: .8rem; }
 .shipment-steps li[data-stage="current"] { border-color: var(--link); background: var(--tint); }

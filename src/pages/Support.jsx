@@ -309,6 +309,14 @@ function ShipmentTimeline({ order }) {
         </div>
         <strong className="shipment-status">{order.status}</strong>
       </header>
+      {order.shipment && (
+        <div className="shipment-courier">
+          <div><strong>{order.shipment.courier}</strong><p>AWB {order.shipment.awb}</p></div>
+          <a className="button outline" href={order.shipment.trackingUrl} target="_blank" rel="noopener noreferrer">
+            Track with courier <FiArrowRight aria-hidden="true" />
+          </a>
+        </div>
+      )}
       {current >= 0 && (
         <>
           <p className="shipment-detail">{shippingSteps[current].detail}</p>

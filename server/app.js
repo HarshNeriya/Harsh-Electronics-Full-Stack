@@ -545,7 +545,7 @@ export function createApp(db, config) {
     const id = z.string().regex(/^HE-[A-F0-9]{24}$/).parse(req.params.id);
     const record = await orders.findOne(
       { id },
-      { projection: { _id: 0, id: 1, status: 1, date: 1 } },
+      { projection: { _id: 0, id: 1, status: 1, date: 1, shipment: 1 } },
     );
     if (!record) throw new HttpError(404, 'No order matches that reference.');
 
@@ -593,6 +593,25 @@ export function createApp(db, config) {
 
   // Apply the admin guard before registering any private management routes.
   app.use('/api/admin', auth.guard);
+
+  app.put('/api/admin/orders/:id/shipment', async (req, res) => {
+    const id = z.string().regex(/^HE-[A-F0-9]{24}$/).parse(req.params.id);
+    const shipment = z.object({
+      courier: z.string().trim().min(1).max(80),
+      awb: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9 -]{0,63}$/),
+      trackingUrl: z.string().trim().max(2048).url().refine(value => {
+        try {
+          const url = new URL(value);
+          return url.protocol === 'https:' && !url.username && !url.password;
+        } catch {
+          return false;
+        }
+      }, 'Enter the official courier tracking link using HTTPS.'),
+    }).parse(req.body);
+    const result = await orders.updateOne({ id }, { $set: { shipment } });
+    if (!result.matchedCount) throw new HttpError(404, 'Order not found.');
+    res.json(shipment);
+  });
 
   app.get('/api/admin/orders/:id/invoice', (req, res) => sendSalesInvoice(req.params.id, {}, res));
 

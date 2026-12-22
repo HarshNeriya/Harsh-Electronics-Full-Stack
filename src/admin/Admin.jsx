@@ -452,7 +452,25 @@ function Products({
     </>
   );
 }
-function StatusList({ kind, rows, setRows, busy }) {
+function ShipmentForm({ order, saveShipment, busy }) {
+  return (
+    <details className="admin-shipment">
+      <summary>{order.shipment ? "Edit courier tracking" : "Add courier tracking"}</summary>
+      <form className="form-grid" onSubmit={(event) => {
+        event.preventDefault();
+        saveShipment(order.id, Object.fromEntries(new FormData(event.currentTarget)));
+      }}>
+        <label>Courier name<input name="courier" maxLength={80} required defaultValue={order.shipment?.courier} /></label>
+        <label>AWB number<input name="awb" maxLength={64} required defaultValue={order.shipment?.awb} /></label>
+        <label className="full">Courier tracking link<input name="trackingUrl" type="url" maxLength={2048} required
+          placeholder="https://" defaultValue={order.shipment?.trackingUrl} /></label>
+        <button className="button primary full" disabled={busy}>Save tracking</button>
+      </form>
+    </details>
+  );
+}
+
+function StatusList({ kind, rows, setRows, saveShipment, busy }) {
   const choices =
     kind === "Orders"
       ? [
@@ -521,6 +539,7 @@ function StatusList({ kind, rows, setRows, busy }) {
                     )}
                   </details>
                 )}
+                {kind === "Orders" && saveShipment && <ShipmentForm order={row} saveShipment={saveShipment} busy={busy} />}
               </span>
               <label>
                 Status
@@ -650,6 +669,7 @@ export default function Admin({ onExpired }) {
     setProducts,
     orders,
     setOrders,
+    saveShipment,
     bookings,
     setBookings,
     coupons,
@@ -723,6 +743,7 @@ export default function Admin({ onExpired }) {
               kind={section}
               rows={orders}
               setRows={setOrders}
+              saveShipment={saveShipment}
               busy={busy}
             />
           ) : section === "Repair requests" ? (
