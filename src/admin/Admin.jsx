@@ -17,6 +17,7 @@ import { newReference } from "../services/demoApi";
 import PageTitle from "../components/PageTitle";
 import useAdminRecords from "./useAdminRecords";
 import AdminOffers from "./AdminOffers";
+import Inventory from "./Inventory";
 import { FeedbackList } from "../components/ItemFeedback";
 import { backendEnabled } from "../services/backend";
 import { productPhotoUrl, readProductPhoto } from "../services/productPhoto";
@@ -731,6 +732,8 @@ export default function Admin({ onExpired }) {
           )}
           {section === "Overview" ? (
             <Overview products={products} orders={orders} bookings={bookings} />
+          ) : section === "Inventory" && backendEnabled ? (
+            <Inventory />
           ) : ["Products", "Inventory"].includes(section) ? (
             <Products
               key={section}

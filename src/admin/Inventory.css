@@ -1,0 +1,39 @@
+.inventory-dashboard {display:grid;gap:1rem;min-width:0}
+.inventory-heading,.inventory-toolbar,.inventory-row {display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.inventory-heading {
+  padding:clamp(1rem,3vw,2rem);
+  border-radius:1rem;
+  background:linear-gradient(125deg,#142e2b,#1d4850);
+  color:#fff;
+}
+.inventory-heading p {color:#d5eae9}
+.inventory-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem}
+.inventory-metrics > * {
+  display:grid;justify-items:start;gap:.25rem;padding:clamp(.65rem,2vw,1rem);
+  color:inherit;background:var(--control);border:1px solid var(--line);border-radius:.9rem;text-align:left;
+}
+.inventory-metrics svg {color:var(--link)}
+.inventory-metrics strong {font-size:clamp(1.3rem,3vw,2rem)}
+.inventory-metrics span {font-size:.82rem}
+.inventory-metrics button[aria-pressed=true] {background:var(--tint);border-color:var(--link)}
+.inventory-toolbar label {display:flex;align-items:center;gap:.65rem;flex:1 1 230px}
+.inventory-toolbar label input {margin:0;min-width:0}
+.inventory-toolbar select {width:auto}
+.inventory-list {display:grid;gap:.65rem}
+.inventory-list article {border:1px solid var(--line);border-radius:1rem;overflow:hidden}
+.inventory-row {padding:1rem;background:var(--control)}
+.inventory-row > div:first-child {flex:1 1 170px;overflow-wrap:anywhere}
+.inventory-row dl,.inventory-log li {display:flex;gap:.9rem;margin:0}
+.inventory-row dt,.inventory-log small {font-size:.79rem;color:var(--muted)}
+.inventory-row dd {margin:0;font-size:1.2rem;font-weight:700}
+.inventory-alert {display:table;margin-top:.4rem;padding:.2rem .5rem;background:#ffe9bb;color:#744013;border-radius:.45rem;font-size:.76rem;font-weight:700}
+.inventory-details {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:1rem;padding:1rem}
+.inventory-details form {display:grid;align-content:start;gap:.6rem}
+.inventory-details .error,.inventory-log {grid-column:1/-1}
+.inventory-log ul {list-style:none;padding:0;margin:.5rem 0 0;max-height:22rem;overflow:auto}
+.inventory-log li {justify-content:space-between;flex-wrap:wrap;padding:.65rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.inventory-log small {display:block}
+@media(prefers-reduced-motion:no-preference) {
+  .inventory-details {animation:inventory-details-in .22s ease-out}
+  @keyframes inventory-details-in {from {opacity:0;transform:translateY(-4px)}}
+}

@@ -28,6 +28,14 @@ const activeOffer = (now) => ({
   endsAt: { $gt: now },
 });
 
+// Keep the movement and its audit entry in the same product update.
+const stockHistoryEntry = entry => ({
+  stockHistory: {
+    $each: [{ at: new Date().toISOString(), availableChange: 0, reservedChange: 0, ...entry }],
+    $slice: -200,
+  },
+});
+
 const publicOrder = record => ({
   id: record.id,
   items: record.items,
@@ -302,7 +310,7 @@ export function createApp(db, config) {
   app.get('/api/catalog', async (_req, res) => {
     const [productRows, settings, promotionRows] = await Promise.all([
       products
-        .find({}, { projection: { _id: 0, reserved: 0, photo: 0 } })
+        .find({}, { projection: { _id: 0, reserved: 0, photo: 0, stockHistory: 0, lowStockThreshold: 0 } })
         .sort({ name: 1 })
         .toArray(),
       catalogSettings.find({}, noId).sort({ name: 1, id: 1 }).toArray(),
@@ -796,6 +804,41 @@ export function createApp(db, config) {
     res.json({ orders: orderRows, bookings: bookingRows });
   });
 
+  app.get('/api/admin/inventory', async (_req, res) => {
+    res.json(await products.find({}, {
+      projection: { _id: 0, id: 1, name: 1, part: 1, model: 1, brand: 1, stock: 1, reserved: 1, lowStockThreshold: 1 },
+    }).sort({ name: 1 }).toArray());
+  });
+
+  app.get('/api/admin/inventory/:id/history', async (req, res) => {
+    const id = schemas.slug.parse(req.params.id);
+    const product = await products.findOne({ id }, { projection: { stockHistory: 1 } });
+    if (!product) throw new HttpError(404, 'Product not found.');
+    res.json((product.stockHistory || []).reverse());
+  });
+
+  app.post('/api/admin/inventory/:id/stock', async (req, res) => {
+    const id = schemas.slug.parse(req.params.id);
+    const { quantity, reason } = z.object({
+      quantity: z.number().int().min(1).max(100000),
+      reason: z.string().trim().min(1).max(160),
+    }).parse(req.body);
+    const result = await products.updateOne({ id, stock: { $lte: 100000 - quantity } }, {
+      $inc: { stock: quantity },
+      $push: stockHistoryEntry({ type: 'Stock added', availableChange: quantity, reason }),
+    });
+    if (!result.matchedCount) throw new HttpError(409, 'Product is unavailable or the stock limit would be exceeded.');
+    res.sendStatus(204);
+  });
+
+  app.patch('/api/admin/inventory/:id/threshold', async (req, res) => {
+    const id = schemas.slug.parse(req.params.id);
+    const { threshold } = z.object({ threshold: z.number().int().min(0).max(100000) }).parse(req.body);
+    const result = await products.updateOne({ id }, { $set: { lowStockThreshold: threshold } });
+    if (!result.matchedCount) throw new HttpError(404, 'Product not found.');
+    res.sendStatus(204);
+  });
+
   app.put('/api/admin/products/:id', async (req, res) => {
     const id = schemas.slug.parse(req.params.id);
     const product = schemas.product.parse(req.body);
@@ -815,19 +858,25 @@ export function createApp(db, config) {
       changes.photoVersion = randomBytes(8).toString('hex');
     }
 
+    const existing = await products.findOne({ id }, { projection: { stock: 1 } });
+    const previousStock = expectedStock ?? existing?.stock;
+    const stockChange = product.stock - (previousStock ?? 0);
     const { matchedCount } = await products.updateOne(
-      expectedStock === undefined ? { id } : { id, stock: expectedStock },
-      { $set: changes },
-      { upsert: expectedStock === undefined },
+      previousStock === undefined ? { id, stock: { $exists: false } } : { id, stock: previousStock },
+      {
+        $set: changes,
+        ...(stockChange && { $push: stockHistoryEntry({ type: existing ? 'Stock edited' : 'Opening stock', availableChange: stockChange }) }),
+      },
+      { upsert: previousStock === undefined },
     );
-    if (expectedStock !== undefined && !matchedCount) {
+    if (previousStock !== undefined && !matchedCount) {
       throw new HttpError(409, 'Inventory changed. Reload the product and try again.');
     }
 
     res.json(
       await products.findOne(
         { id },
-        { projection: { _id: 0, reserved: 0, photo: 0 } },
+        { projection: { _id: 0, reserved: 0, photo: 0, stockHistory: 0, lowStockThreshold: 0 } },
       ),
     );
   });
@@ -966,7 +1015,15 @@ export function createApp(db, config) {
                       };
                   const productUpdate = await products.updateOne(
                     filter,
-                    { $inc: increment },
+                    {
+                      $inc: increment,
+                      $push: stockHistoryEntry({
+                        type: reserve ? 'Order confirmed' : 'Order ' + status.toLowerCase(),
+                        availableChange: increment.stock ?? 0,
+                        reservedChange: increment.reserved,
+                        orderId: id,
+                      }),
+                    },
                     { session },
                   );
 

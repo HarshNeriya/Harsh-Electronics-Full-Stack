@@ -301,6 +301,16 @@ test(
     );
 
     const confirmed = statuses[0].status === 200 ? created : competing;
+    const inventoryPath = '/admin/inventory';
+    const inventoryRemote = async () => {
+      const result = await call(inventoryPath, { admin: true });
+      assert.equal(result.status, 200);
+      return result.data.find(row => row.id === 'remote');
+    };
+    assert.equal((await call(inventoryPath)).status, 401);
+    const reservedRemote = await inventoryRemote();
+    assert.equal(reservedRemote.stock, 1);
+    assert.equal(reservedRemote.reserved, 2);
     const invoicePath = '/customer/orders/' + confirmed.data.id + '/invoice';
     assert.equal((await call(invoicePath, { customerCookie: '' })).status, 401);
     const unrelated = await call('/customer/register', {
@@ -374,6 +384,21 @@ test(
       ).stock,
       3,
     );
+    const releasedRemote = await inventoryRemote();
+    assert.equal(releasedRemote.reserved, 0);
+    assert.equal((await call(inventoryPath + '/remote/threshold', {
+      method: 'PATCH', admin: true, body: { threshold: 4 },
+    })).status, 204);
+    assert.equal((await inventoryRemote()).lowStockThreshold, 4);
+    assert.equal((await call(inventoryPath + '/remote/stock', {
+      method: 'POST', admin: true, body: { quantity: 2, reason: 'Test delivery' },
+    })).status, 204);
+    assert.equal((await inventoryRemote()).stock, 5);
+    const stockHistory = await call(inventoryPath + '/remote/history', { admin: true });
+    assert.deepEqual(stockHistory.data.slice(0, 3).map(({ type, availableChange, reservedChange }) =>
+      [type, availableChange, reservedChange]), [
+      ['Stock added', 2, 0], ['Order cancelled', 2, -2], ['Order confirmed', -2, 2],
+    ]);
     assert.equal(
       (await call('/admin/products/remote', { method: 'DELETE', admin: true }))
         .status,
