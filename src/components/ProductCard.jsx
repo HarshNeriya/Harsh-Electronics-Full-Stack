@@ -14,7 +14,7 @@ export function Price({ product: p }) {
     </div>
   );
 }
-export default function ProductCard({ product: p }) {
+export default function ProductCard({ product: p, eager = false }) {
   const { wishlist, toggleWish, setQuick, items, change, add } = useStore();
   const navigate = useNavigate();
   const quantity =
@@ -28,6 +28,7 @@ export default function ProductCard({ product: p }) {
           <Media
             tile={p.image}
             src={productPhotoUrl(p.id, p.photoVersion) || p.imageUrl}
+            eager={eager}
           />
         </Link>
         {off > 0 && <span className="sale">{off}% off</span>}

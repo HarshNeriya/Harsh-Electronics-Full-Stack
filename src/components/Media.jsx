@@ -17,6 +17,8 @@ export default function Media({
           src={src}
           alt={alt}
           loading={eager ? "eager" : "lazy"}
+          decoding="async"
+          fetchPriority={eager ? "high" : "low"}
           onError={() => setFailed(src)}
         />
       </span>

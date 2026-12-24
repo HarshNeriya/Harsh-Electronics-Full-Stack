@@ -243,8 +243,8 @@ export default function Shop({ search = false }) {
             >
               {result
                 .slice((page - 1) * perPage, page * perPage)
-                .map((product) => (
-                  <ProductCard key={product.id} product={product} />
+                .map((product, index) => (
+                  <ProductCard key={product.id} product={product} eager={index < 4} />
                 ))}
             </div>
           ) : (
