@@ -28,7 +28,8 @@ body {font-variant-numeric:tabular-nums}
 .primary:hover {background:#46584e}
 .orange:hover {background:#ffcf78}
 :where(a,button,input,select,textarea,summary):focus-visible {outline-color:#178180}
-:root[data-theme="dark"] :where(a,button,input,select,textarea,summary):focus-visible {outline-color:#ffbc52}
+:root[data-theme="dark"] :where(a,button,input,select,textarea,summary):focus-visible {outline-color:#62c5c0}
+:where(a,button,input,select,textarea,summary):focus:not(:focus-visible) {outline:none}
 .logo-icon {width:43px;height:43px;background:var(--navy);color:#ffbc52;border:1px solid #476276;border-radius:13px}
 .logo strong {color:var(--link)}
 .logo small {color:var(--muted)}
