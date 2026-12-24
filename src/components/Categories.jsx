@@ -20,8 +20,8 @@ export default function Categories() {
         <h2>Shop by category</h2>
         <Link to="/shop/">Shop all</Link>
       </div>
-      <CardCarousel label="TV parts categories" slidesPerView={2.35} spaceBetween={12}
-        breakpoints={{ 500: { slidesPerView: 3.3 }, 740: { slidesPerView: 4.3 }, 1024: { slidesPerView: 6 } }}>
+      <CardCarousel label="TV parts categories" slidesPerView={2} spaceBetween={12}
+        breakpoints={{ 651: { slidesPerView: 3.3 }, 740: { slidesPerView: 4.3 }, 1024: { slidesPerView: 6 } }}>
         {categoryRows.map(({id, name}) => {
           const Icon = icons[id] || LuLayoutGrid;
           return (
