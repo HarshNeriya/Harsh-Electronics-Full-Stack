@@ -459,7 +459,10 @@ body,:root[data-theme="dark"] body {color:var(--page-text)}
 .admin-records li>.photo {width:64px;flex:none;border-radius:7px}
 .admin-records li>span {overflow-wrap:anywhere}
 .admin-result-count {margin-bottom:8px}
-.metrics article {padding:12px;border-radius:10px;background:var(--control)}
+.metrics button {display:grid;align-content:start;gap:4px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--control);text-align:start;overflow-wrap:anywhere}
+.metrics button:hover,.metrics button[aria-expanded="true"] {border-color:var(--link);background:var(--tint)}
+.metrics button:focus-visible {outline:2px solid var(--link);outline-offset:2px}
+.admin-order-customers {margin-bottom:15px;overflow-wrap:anywhere}
 .metrics svg {color:var(--link)}
 
 @media(max-width:850px) {

@@ -576,7 +576,17 @@ function StatusList({ kind, rows, setRows, saveShipment, busy }) {
     </>
   );
 }
-function Overview({ orders, products, bookings }) {
+function Overview({ orders, products, bookings, onSectionChange }) {
+  const [showCustomers, setShowCustomers] = useState(false);
+  const customers = new Map();
+  for (const order of orders) {
+    const email = order.email?.trim();
+    if (!email) continue;
+    const key = email.toLowerCase();
+    const customer = customers.get(key) || { name: order.name, email, orders: 0 };
+    customer.orders++;
+    customers.set(key, customer);
+  }
   const lowStock = products.filter((product) => product.stock <= 5).sort((a, b) => a.stock - b.stock);
   const offerStats = new Map();
   const productStats = new Map();
@@ -614,11 +624,15 @@ function Overview({ orders, products, bookings }) {
     }
   }
   const counts = [
-    [FiActivity, "Net sales revenue", money(total / 100)],
-    [FiShoppingBag, "Total orders", orders.length],
-    [FiBox, "Total products", products.length],
-    [FiUsers, "Total customers", new Set(orders.map((row) => row.email)).size],
-    [FiTool, "Repair bookings", bookings.length],
+    [FiActivity, "Net sales revenue", money(total / 100), () => {
+      const chart = document.getElementById("admin-monthly-sales");
+      chart?.focus();
+      chart?.scrollIntoView({ block: "start" });
+    }],
+    [FiShoppingBag, "Total orders", orders.length, () => onSectionChange("Orders")],
+    [FiBox, "Total products", products.length, () => onSectionChange("Products")],
+    [FiUsers, "Total customers", customers.size, () => setShowCustomers((open) => !open)],
+    [FiTool, "Repair bookings", bookings.length, () => onSectionChange("Repair requests")],
   ];
   const currentMonth = Object.fromEntries(
     monthKey.formatToParts(new Date()).map(({ type, value }) => [type, value]),
@@ -637,14 +651,30 @@ function Overview({ orders, products, bookings }) {
   return (
     <>
       <div className="metrics">
-        {counts.map(([Icon, label, value]) => (
-          <article key={label}>
+        {counts.map(([Icon, label, value, onClick]) => (
+          <button key={label} type="button" onClick={onClick}
+            aria-expanded={label === "Total customers" ? showCustomers : undefined}
+            aria-controls={label === "Total customers" ? "admin-order-customers" : undefined}>
             <Icon />
             <span>{label}</span>
             <strong>{value}</strong>
-          </article>
+          </button>
         ))}
       </div>
+      <section id="admin-order-customers" className="panel admin-order-customers" hidden={!showCustomers}>
+        <h2>Customers with orders</h2>
+        {customers.size ? (
+          <ul className="records">
+            {[...customers.values()].map(({ name, email, orders }) => (
+              <li key={email.toLowerCase()}>
+                <strong>{name || email}</strong>
+                {name && <small>{email}</small>}
+                <small>{orders} {orders === 1 ? "order" : "orders"}</small>
+              </li>
+            ))}
+          </ul>
+        ) : <p>No customers with orders yet.</p>}
+      </section>
       <section className="dashboard-insights">
         <article className="panel">
           <h2>Low stock alerts</h2>
@@ -666,7 +696,7 @@ function Overview({ orders, products, bookings }) {
           ))}</ul> : <p>No applied offers yet.</p>}
         </article>
       </section>
-      <h2>Monthly sales</h2>
+      <h2 id="admin-monthly-sales" tabIndex={-1}>Monthly sales</h2>
       <p>Net sales by order month (IST), including paid Razorpay orders and delivered cash-on-delivery orders, after refunds.</p>
       <ul className="revenue">
         {series.map((day) => (
@@ -747,7 +777,7 @@ export default function Admin({ onExpired }) {
             </p>
           )}
           {section === "Overview" ? (
-            <Overview products={products} orders={orders} bookings={bookings} />
+            <Overview products={products} orders={orders} bookings={bookings} onSectionChange={setSection} />
           ) : section === "Inventory" && backendEnabled ? (
             <Inventory />
           ) : ["Products", "Inventory"].includes(section) ? (
