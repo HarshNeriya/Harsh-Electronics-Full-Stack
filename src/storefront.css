@@ -882,3 +882,14 @@ body,:root[data-theme="dark"] body {color:var(--page-text)}
 :root[data-input-mode="pointer"] :focus-visible {
   outline: none !important;
 }
+
+/* Keep floating support controls clear of the mobile bottom navigation. */
+@media (max-width: 650px) {
+  .float {
+    display: grid;
+    grid-auto-flow: row;
+    gap: 8px;
+    right: 10px !important;
+    bottom: 112px !important;
+  }
+}
