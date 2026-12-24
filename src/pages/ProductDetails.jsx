@@ -10,6 +10,7 @@ import PageTitle from "../components/PageTitle";
 import Media from "../components/Media";
 import ProductCard, { Price } from "../components/ProductCard";
 import ProductActions from "../components/ProductActions";
+import StockLabel from "../components/StockLabel";
 import { NotFound } from "./Support";
 import { FeedbackList } from "../components/ItemFeedback";
 import { backendEnabled } from "../services/backend";
@@ -115,11 +116,7 @@ function Detail({ product: p }) {
             </p>
           )}
           <Price product={p} />
-          <p className={p.stock ? "stock" : "stock out"}>
-            {p.stock
-              ? "In stock in demo catalog"
-              : "Out of stock in demo catalog"}
-          </p>
+          <p><StockLabel product={p} detail /></p>
           <p>{p.description}</p>
           <dl>
             <div>

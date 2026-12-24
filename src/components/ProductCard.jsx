@@ -5,6 +5,7 @@ import { money } from "../data/catalog";
 import { useStore } from "../context/StoreContext";
 import { productPhotoUrl } from "../services/productPhoto";
 import Media from "./Media";
+import StockLabel from "./StockLabel";
 export function Price({ product: p }) {
   return (
     <div className="price">
@@ -54,9 +55,7 @@ export default function ProductCard({ product: p }) {
         <p>{p.model}</p>
         <small>{p.part}</small>
         <Price product={p} />
-        <span className={"stock " + (!p.stock ? "out" : "")}>
-          {p.stock ? "In stock" : "Out of stock"}
-        </span>
+        <StockLabel product={p} />
         <div className="product-actions">
           {quantity > 0 ? (
             <div

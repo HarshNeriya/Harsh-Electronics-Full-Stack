@@ -315,7 +315,7 @@ export function createApp(db, config) {
   app.get('/api/catalog', async (_req, res) => {
     const [productRows, settings, promotionRows] = await Promise.all([
       products
-        .find({}, { projection: { _id: 0, reserved: 0, photo: 0, stockHistory: 0, lowStockThreshold: 0, lastReceivedOn: 0 } })
+        .find({}, { projection: { _id: 0, reserved: 0, photo: 0, stockHistory: 0, lastReceivedOn: 0 } })
         .sort({ name: 1 })
         .toArray(),
       catalogSettings.find({}, noId).sort({ name: 1, id: 1 }).toArray(),

@@ -587,7 +587,9 @@ function Overview({ orders, products, bookings, onSectionChange }) {
     customer.orders++;
     customers.set(key, customer);
   }
-  const lowStock = products.filter((product) => product.stock <= 5).sort((a, b) => a.stock - b.stock);
+  const lowStock = products
+    .filter((product) => product.stock <= (product.lowStockThreshold ?? 2))
+    .sort((a, b) => a.stock - b.stock);
   const offerStats = new Map();
   const productStats = new Map();
   const activeOrders = orders.filter(
@@ -678,7 +680,7 @@ function Overview({ orders, products, bookings, onSectionChange }) {
       <section className="dashboard-insights">
         <article className="panel">
           <h2>Low stock alerts</h2>
-          <p>Products with 5 or fewer available units.</p>
+          <p>Products at or below their inventory alert threshold.</p>
           {lowStock.length ? <ul>{lowStock.map((product) => (
             <li key={product.id}><span>{product.name}</span><strong>{product.stock} left</strong></li>
           ))}</ul> : <p>All products are above the alert threshold.</p>}
