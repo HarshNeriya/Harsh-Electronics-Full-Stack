@@ -580,16 +580,32 @@ function Overview({ orders, products, bookings }) {
   const lowStock = products.filter((product) => product.stock <= 5).sort((a, b) => a.stock - b.stock);
   const offerStats = new Map();
   const productStats = new Map();
-  const revenue = orders.filter(
+  const activeOrders = orders.filter(
     (o) => !o.paymentTestMode && !["Cancelled", "Awaiting payment"].includes(o.status),
   );
-  const total = revenue.reduce((sum, row) => sum + row.total, 0);
-  for (const order of revenue) {
+  const monthKey = new Intl.DateTimeFormat("en-CA", {
+    year: "numeric", month: "2-digit", timeZone: "Asia/Kolkata",
+  });
+  const monthlyRevenue = new Map();
+  let total = 0;
+  for (const order of activeOrders) {
     if (order.coupon) {
       const stats = offerStats.get(order.coupon) || { count: 0, savings: 0 };
       stats.count++;
       stats.savings += order.discount || 0;
       offerStats.set(order.coupon, stats);
+    }
+    const paid = order.payment === "Razorpay"
+      ? Boolean(order.gatewayPaymentId)
+      : order.status === "Delivered";
+    if (!paid) continue;
+    const net = Math.max(0, Math.round(Number(order.total) * 100) - (order.refundedPaise || 0));
+    if (!Number.isFinite(net) || net === 0) continue;
+    total += net;
+    const date = new Date(order.date);
+    if (order.date && Number.isFinite(date.getTime())) {
+      const key = monthKey.format(date);
+      monthlyRevenue.set(key, (monthlyRevenue.get(key) || 0) + net);
     }
     for (const { product, quantity } of order.items || []) {
       const stats = productStats.get(product.id) || { name: product.name, quantity: 0 };
@@ -598,24 +614,23 @@ function Overview({ orders, products, bookings }) {
     }
   }
   const counts = [
-    [FiActivity, "Order value", money(total)],
+    [FiActivity, "Net sales revenue", money(total / 100)],
     [FiShoppingBag, "Total orders", orders.length],
     [FiBox, "Total products", products.length],
     [FiUsers, "Total customers", new Set(orders.map((row) => row.email)).size],
     [FiTool, "Repair bookings", bookings.length],
   ];
-  const series = Array.from({ length: 7 }, (_, i) => {
-    const day = new Date();
-    day.setDate(day.getDate() - 6 + i);
-    const formatter = new Intl.DateTimeFormat("en-IN", {
-      day: "numeric",
-      month: "short",
-    });
+  const currentMonth = Object.fromEntries(
+    monthKey.formatToParts(new Date()).map(({ type, value }) => [type, value]),
+  );
+  const monthLabel = new Intl.DateTimeFormat("en-IN", {
+    month: "short", year: "numeric", timeZone: "Asia/Kolkata",
+  });
+  const series = Array.from({ length: 6 }, (_, i) => {
+    const month = new Date(Date.UTC(Number(currentMonth.year), Number(currentMonth.month) - 6 + i, 1));
     return {
-      label: formatter.format(day),
-      value: revenue
-        .filter((o) => new Date(o.date).toDateString() === day.toDateString())
-        .reduce((sum, o) => sum + o.total, 0),
+      label: monthLabel.format(month),
+      value: (monthlyRevenue.get(monthKey.format(month)) || 0) / 100,
     };
   });
   const max = Math.max(1, ...series.map((day) => day.value));
@@ -639,10 +654,10 @@ function Overview({ orders, products, bookings }) {
           ))}</ul> : <p>All products are above the alert threshold.</p>}
         </article>
         <article className="panel">
-          <h2>Top products</h2>
+          <h2>Best-selling products</h2>
           {productStats.size ? <ul>{[...productStats.entries()].sort((a, b) => b[1].quantity - a[1].quantity).slice(0, 5).map(([id, item]) => (
             <li key={id}><span>{item.name}</span><strong>{item.quantity} units</strong></li>
-          ))}</ul> : <p>No order data yet.</p>}
+          ))}</ul> : <p>No completed or paid sales yet.</p>}
         </article>
         <article className="panel">
           <h2>Offer performance</h2>
@@ -651,7 +666,8 @@ function Overview({ orders, products, bookings }) {
           ))}</ul> : <p>No applied offers yet.</p>}
         </article>
       </section>
-      <h2>Order value over 7 days</h2>
+      <h2>Monthly sales</h2>
+      <p>Net sales by order month (IST), including paid Razorpay orders and delivered cash-on-delivery orders, after refunds.</p>
       <ul className="revenue">
         {series.map((day) => (
           <li key={day.label}>
@@ -659,7 +675,7 @@ function Overview({ orders, products, bookings }) {
             <progress
               max={max}
               value={day.value}
-              aria-label={day.label + " order value"}
+              aria-label={day.label + " net sales"}
             />
             <strong>{money(day.value)}</strong>
           </li>
