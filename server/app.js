@@ -36,6 +36,11 @@ const stockHistoryEntry = entry => ({
   },
 });
 
+const stockArrivalDate = z.string().date().refine(
+  value => value <= new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(new Date()),
+  'Arrival date cannot be in the future.',
+);
+
 const publicOrder = record => ({
   id: record.id,
   items: record.items,
@@ -310,7 +315,7 @@ export function createApp(db, config) {
   app.get('/api/catalog', async (_req, res) => {
     const [productRows, settings, promotionRows] = await Promise.all([
       products
-        .find({}, { projection: { _id: 0, reserved: 0, photo: 0, stockHistory: 0, lowStockThreshold: 0 } })
+        .find({}, { projection: { _id: 0, reserved: 0, photo: 0, stockHistory: 0, lowStockThreshold: 0, lastReceivedOn: 0 } })
         .sort({ name: 1 })
         .toArray(),
       catalogSettings.find({}, noId).sort({ name: 1, id: 1 }).toArray(),
@@ -806,7 +811,7 @@ export function createApp(db, config) {
 
   app.get('/api/admin/inventory', async (_req, res) => {
     res.json(await products.find({}, {
-      projection: { _id: 0, id: 1, name: 1, part: 1, model: 1, brand: 1, stock: 1, reserved: 1, lowStockThreshold: 1 },
+      projection: { _id: 0, id: 1, name: 1, part: 1, model: 1, brand: 1, stock: 1, reserved: 1, lowStockThreshold: 1, lastReceivedOn: 1 },
     }).sort({ name: 1 }).toArray());
   });
 
@@ -819,13 +824,15 @@ export function createApp(db, config) {
 
   app.post('/api/admin/inventory/:id/stock', async (req, res) => {
     const id = schemas.slug.parse(req.params.id);
-    const { quantity, reason } = z.object({
+    const { quantity, reason, receivedOn } = z.object({
       quantity: z.number().int().min(1).max(100000),
       reason: z.string().trim().min(1).max(160),
+      receivedOn: stockArrivalDate.optional(),
     }).parse(req.body);
     const result = await products.updateOne({ id, stock: { $lte: 100000 - quantity } }, {
       $inc: { stock: quantity },
-      $push: stockHistoryEntry({ type: 'Stock added', availableChange: quantity, reason }),
+      ...(receivedOn && { $max: { lastReceivedOn: receivedOn } }),
+      $push: stockHistoryEntry({ type: 'Stock added', availableChange: quantity, reason, ...(receivedOn && { receivedOn }) }),
     });
     if (!result.matchedCount) throw new HttpError(409, 'Product is unavailable or the stock limit would be exceeded.');
     res.sendStatus(204);
@@ -876,7 +883,7 @@ export function createApp(db, config) {
     res.json(
       await products.findOne(
         { id },
-        { projection: { _id: 0, reserved: 0, photo: 0, stockHistory: 0, lowStockThreshold: 0 } },
+        { projection: { _id: 0, reserved: 0, photo: 0, stockHistory: 0, lowStockThreshold: 0, lastReceivedOn: 0 } },
       ),
     );
   });

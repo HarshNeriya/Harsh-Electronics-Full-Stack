@@ -8,6 +8,10 @@ import "./Inventory.css";
 const thresholdOf = row => row.lowStockThreshold ?? 2;
 const isLow = row => row.stock <= thresholdOf(row);
 const signed = value => value > 0 ? "+" + value : String(value);
+const receivedDate = value => new Date(value).toLocaleDateString("en-IN", {
+  dateStyle: "medium", timeZone: "UTC",
+});
+const shopToday = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(new Date());
 
 function StockDetails({ row, onSaved }) {
   const [history, setHistory] = useState(null);
@@ -34,7 +38,11 @@ function StockDetails({ row, onSaved }) {
     setError("");
     try {
       if (action === "add") {
-        await backend.post(url + "/stock", { quantity: Number(fields.get("quantity")), reason: fields.get("reason") });
+        await backend.post(url + "/stock", {
+          quantity: Number(fields.get("quantity")),
+          reason: fields.get("reason"),
+          receivedOn: fields.get("receivedOn"),
+        });
         form.reset();
       } else {
         await backend.patch(url + "/threshold", { threshold: Number(fields.get("threshold")) });
@@ -52,6 +60,7 @@ function StockDetails({ row, onSaved }) {
     <form onSubmit={event => save(event, "add")}>
       <h3>Add stock</h3>
       <label>Quantity <input name="quantity" type="number" min="1" max="100000" required /></label>
+      <label>Arrival date <input name="receivedOn" type="date" defaultValue={shopToday()} max={shopToday()} required /></label>
       <label>Reason or supplier reference <input name="reason" maxLength="160" required /></label>
       <button type="submit" className="button primary" disabled={busy}><FiPlus /> Add stock</button>
     </form>
@@ -66,7 +75,9 @@ function StockDetails({ row, onSaved }) {
       {historyError ? <p role="alert">{historyError}</p> : !history ? <p role="status">Loading movements…</p>
         : !history.length ? <p>No movements recorded for this SKU yet.</p>
         : <ul>{history.map((entry, index) => <li key={entry.at + index}>
-          <div><strong>{entry.type}</strong><small>{new Date(entry.at).toLocaleString("en-IN")}</small>
+          <div><strong>{entry.type}</strong>
+            {entry.type === "Stock added" && <small>{entry.receivedOn ? "Received " + receivedDate(entry.receivedOn) : "Arrival date not recorded"}</small>}
+            <small>Logged {new Date(entry.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</small>
             {(entry.reason || entry.orderId) && <small>{entry.reason || entry.orderId}</small>}
           </div>
           <span>{signed(entry.availableChange)} available · {signed(entry.reservedChange)} reserved</span>
@@ -128,6 +139,7 @@ export default function Inventory() {
       {visible.map(row => <article key={row.id}>
         <div className="inventory-row">
           <div><h3>{row.name}</h3><small>{[row.part, row.model, row.part !== row.id && row.id].filter(Boolean).join(" · ")}</small>
+            <div><small>{row.lastReceivedOn ? "Last received " + receivedDate(row.lastReceivedOn) : "Arrival date not recorded"}</small></div>
             {isLow(row) && <span className="inventory-alert">{row.stock === 0 ? "Out of stock" : "Low stock"} · alert at {thresholdOf(row)}</span>}
           </div>
           <dl><div><dt>Available</dt><dd>{row.stock}</dd></div><div><dt>Reserved</dt><dd>{row.reserved ?? 0}</dd></div></dl>

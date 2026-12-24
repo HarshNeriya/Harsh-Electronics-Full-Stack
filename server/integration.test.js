@@ -391,10 +391,12 @@ test(
     })).status, 204);
     assert.equal((await inventoryRemote()).lowStockThreshold, 4);
     assert.equal((await call(inventoryPath + '/remote/stock', {
-      method: 'POST', admin: true, body: { quantity: 2, reason: 'Test delivery' },
+      method: 'POST', admin: true, body: { quantity: 2, reason: 'Test delivery', receivedOn: '2025-01-10' },
     })).status, 204);
     assert.equal((await inventoryRemote()).stock, 5);
     const stockHistory = await call(inventoryPath + '/remote/history', { admin: true });
+    assert.equal((await inventoryRemote()).lastReceivedOn, '2025-01-10');
+    assert.equal(stockHistory.data[0].receivedOn, '2025-01-10');
     assert.deepEqual(stockHistory.data.slice(0, 3).map(({ type, availableChange, reservedChange }) =>
       [type, availableChange, reservedChange]), [
       ['Stock added', 2, 0], ['Order cancelled', 2, -2], ['Order confirmed', -2, 2],
