@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import { Link } from "react-router-dom";
-import { FiArrowUp, FiHeart, FiHome, FiShoppingBag, FiX } from "react-icons/fi";
+import { Link, NavLink } from "react-router-dom";
+import { FiArrowUp, FiHeart, FiHome, FiShoppingBag, FiShoppingCart, FiX } from "react-icons/fi";
 import { FaWhatsapp } from "react-icons/fa";
 
 import { useStore } from "../context/StoreContext";
@@ -92,22 +92,25 @@ export default function StoreOverlays() {
         </button>
       </div>
       <nav className="mobile-bottom" aria-label="Mobile shortcuts">
-        <Link to="/">
-          <FiHome />
-          Home
-        </Link>
-        <Link to="/shop/">
-          <FiShoppingBag />
-          Shop
-        </Link>
-        <Link to="/wishlist/">
-          <FiHeart />
-          Wishlist
-        </Link>
-        <Link to="/cart/">
-          <FiShoppingBag />
-          Cart ({count})
-        </Link>
+        <NavLink to="/" end>
+          <span className="mobile-shortcut-icon" aria-hidden="true"><FiHome /></span>
+          <span>Home</span>
+        </NavLink>
+        <NavLink to="/shop/">
+          <span className="mobile-shortcut-icon" aria-hidden="true"><FiShoppingBag /></span>
+          <span>Shop</span>
+        </NavLink>
+        <NavLink to="/wishlist/">
+          <span className="mobile-shortcut-icon" aria-hidden="true"><FiHeart /></span>
+          <span>Wishlist</span>
+        </NavLink>
+        <NavLink to="/cart/" aria-label={`Cart, ${count} ${count === 1 ? "item" : "items"}`}>
+          <span className="mobile-shortcut-icon" aria-hidden="true">
+            <FiShoppingCart />
+            {count > 0 && <span className="mobile-cart-count">{count > 99 ? "99+" : count}</span>}
+          </span>
+          <span>Cart</span>
+        </NavLink>
       </nav>
       <div className={toast ? "toast visible" : "toast"} role="status">
         {toast && starBurst > 0 && (
