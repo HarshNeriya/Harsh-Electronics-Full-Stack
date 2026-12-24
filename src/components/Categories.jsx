@@ -20,15 +20,15 @@ export default function Categories() {
         <h2>Shop by category</h2>
         <Link to="/shop/">Shop all</Link>
       </div>
-      <CardCarousel label="TV parts categories" slidesPerView={2} spaceBetween={12}
+      <CardCarousel label="TV parts categories" slidesPerView={2} spaceBetween={12} watchSlidesProgress
         breakpoints={{ 651: { slidesPerView: 3.3 }, 740: { slidesPerView: 4.3 }, 1024: { slidesPerView: 6 } }}>
         {categoryRows.map(({id, name}) => {
           const Icon = icons[id] || LuLayoutGrid;
           return (
             <SwiperSlide key={id}>
               <Link className="catalog-tile" to={"/category/" + id + "/"}>
-                <span><Icon aria-hidden="true" /></span>
-                {name}
+                <span className="catalog-tile-icon"><Icon aria-hidden="true" /></span>
+                <strong className="catalog-tile-label">{name}</strong>
               </Link>
             </SwiperSlide>
           );

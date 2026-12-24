@@ -113,8 +113,64 @@
 }
 .catalog-rail .swiper-slide:nth-child(3n+2) .catalog-tile span {background: #ede6ff; color: #594394}
 .catalog-rail .swiper-slide:nth-child(3n) .catalog-tile span {background: #ffebc1; color: #844412}
-.catalog-tile:hover {border-color: var(--link)}
-.catalog-tile:focus-visible {outline-offset: -4px}
+
+/* A light 3D treatment that keeps the category links and slider easy to use. */
+#categories .swiper {padding-block: 12px; margin-block: -12px}
+#categories .swiper-slide {perspective: 800px}
+#categories .catalog-tile {
+  position: relative;
+  transform-style: preserve-3d;
+  border-color: transparent;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 4%), 0 6px 14px rgb(0 0 0 / 5%);
+}
+#categories .catalog-tile:is(:hover, :focus-visible) {
+  outline: none;
+  box-shadow: 0 6px 12px rgb(0 0 0 / 6%), 0 10px 22px rgb(0 0 0 / 9%);
+}
+#categories .catalog-tile:focus-visible {background: var(--tint)}
+#categories .catalog-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(125deg, transparent 20%, rgb(255 255 255 / 16%) 48%, transparent 75%);
+  background-size: 250% 100%;
+  background-position: 100% 0;
+  opacity: 0;
+  pointer-events: none;
+}
+#categories .catalog-tile-icon {
+  position: relative;
+  box-shadow: 0 7px 12px rgb(0 0 0 / 10%), inset 0 1px 0 rgb(255 255 255 / 45%);
+}
+#categories .catalog-tile-label {font-weight: inherit}
+@media (prefers-reduced-motion: no-preference) {
+  #categories .catalog-tile {
+    transition: transform .35s ease, box-shadow .35s ease;
+  }
+  #categories .catalog-tile::after {
+    transition: background-position .7s ease, opacity .35s ease;
+  }
+  #categories .catalog-tile-icon {
+    animation: category-icon-float 4.8s ease-in-out infinite;
+    animation-play-state: paused;
+  }
+  #categories .swiper-slide-visible .catalog-tile-icon {animation-play-state: running}
+  #categories .swiper-slide:nth-child(even) .catalog-tile-icon {animation-delay: -.9s}
+  #categories .catalog-tile-label {transform: translateZ(12px)}
+  #categories .catalog-tile:active {transform: rotateX(5deg) scale(.97)}
+  #categories .catalog-tile:focus-visible {transform: rotateX(3deg) translateY(-2px)}
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  #categories .catalog-tile:hover {
+    transform: rotateX(7deg) rotateY(-6deg) translateY(-4px);
+  }
+  #categories .catalog-tile:hover::after {background-position: 0 0; opacity: 1}
+}
+@keyframes category-icon-float {
+  0%, 100% {transform: translateZ(22px) translateY(0) rotateY(-8deg) rotateX(0)}
+  50% {transform: translateZ(28px) translateY(-4px) rotateY(10deg) rotateX(6deg)}
+}
 @media (max-width: 850px) {
   .showcase-copy {width: 54%}
   .showcase-copy .actions {gap: 14px}
