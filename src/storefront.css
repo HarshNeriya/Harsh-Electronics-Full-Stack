@@ -128,8 +128,8 @@ body {font-variant-numeric:tabular-nums}
 .sale {background:#ffdc96;color:#533400}
 :root[data-theme="dark"] .stock {color:#8ce1bd}
 :root[data-theme="dark"] .stock.out,:root[data-theme="dark"] .error {color:#ffadab}
-.stock.low,.product-info .stock.low {color:#92400e;background:#fff1d6;border-radius:8px;padding:3px 8px;font-weight:750}
-:root[data-theme="dark"] .stock.low {color:#ffcf83;background:#49351e}
+.stock.low,.product-info .stock.low {color:#b42318;background:#fee4e2;border-radius:8px;padding:3px 8px;font-weight:750}
+:root[data-theme="dark"] .stock.low {color:#ffb4ab;background:#542523}
 :root[data-theme="dark"] .detail-copy .eyebrow {color:#ffbc52}
 .catalog-filters label {margin-block:8px}
 .mobile-filter-toggle {display:none}
