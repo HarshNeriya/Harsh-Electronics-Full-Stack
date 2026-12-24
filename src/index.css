@@ -174,3 +174,7 @@ label,legend{display:block;font-size:.9rem;font-weight:700;color:#243953}input,s
 
 /* Keep long product grids responsive without laying out every off-screen card up front. */
 .product-card{content-visibility:auto;contain-intrinsic-size:420px}
+
+@media(max-width:650px){
+  .float{grid-auto-flow:column;align-items:end;gap:8px;right:10px;bottom:57px}
+}
