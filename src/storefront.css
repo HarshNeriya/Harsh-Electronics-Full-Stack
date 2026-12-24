@@ -30,6 +30,10 @@ body {font-variant-numeric:tabular-nums}
 :where(a,button,input,select,textarea,summary):focus-visible {outline-color:#178180}
 :root[data-theme="dark"] :where(a,button,input,select,textarea,summary):focus-visible {outline-color:#62c5c0}
 :where(a,button,input,select,textarea,summary):focus:not(:focus-visible) {outline:none}
+:where(a,button,input,select,textarea,summary):focus-visible {
+  outline:none;
+  box-shadow:0 0 0 2px var(--line),0 3px 10px rgb(0 0 0 / 16%);
+}
 .logo-icon {width:43px;height:43px;background:var(--navy);color:#ffbc52;border:1px solid #476276;border-radius:13px}
 .logo strong {color:var(--link)}
 .logo small {color:var(--muted)}
