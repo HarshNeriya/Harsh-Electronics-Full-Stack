@@ -875,3 +875,10 @@ body,:root[data-theme="dark"] body {color:var(--page-text)}
   .invoice-table thead { display: table-header-group; }
   .invoice-heading, .invoice-parties, .invoice-table tr, .invoice-summary { break-inside: avoid; }
 }
+:root[data-input-mode="pointer"] :focus,
+:root[data-input-mode="pointer"] :focus-within {
+  outline: none !important;
+}
+:root[data-input-mode="pointer"] :focus-visible {
+  outline: none !important;
+}
